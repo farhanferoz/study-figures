@@ -37,6 +37,9 @@ class Curve:
     """Values along the shared input, or at the curve's own places ``along`` (nan: not drawn there).
 
     ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length.
+
+    Raises:
+        FigureError: one of them has another length than the values.
     """
 
     name: str
@@ -47,6 +50,13 @@ class Curve:
     deviation: np.ndarray | None = None
     along: np.ndarray | None = None
     mark: Mark = Mark.LINE
+
+    def __post_init__(self) -> None:
+        """Refuses parts of different lengths."""
+        low, high = self.band or (None, None)
+        parts = {"exact": self.exact, "the lower end of band": low, "the upper end of band": high, "deviation": self.deviation, "along": self.along}
+        if wrong := {name: len(part) for name, part in parts.items() if part is not None and len(part) != len(self.values)}:
+            raise FigureError(f"curve {self.name!r} has {len(self.values)} values, but {wrong}: give one number for each value (nan where there is none).")
 
 
 @dataclass(frozen=True)
@@ -86,6 +96,7 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
     """The lines, bands and dots of one panel, and at the inputs ``bars_at`` the error bars of the curves that have a deviation."""
     for curve in panel.curves:
         x = shared if curve.along is None else curve.along
+        order = np.argsort(x)
         if curve.band is not None:
             ax.fill_between(x, *curve.band, color=curve.colour, alpha=look.band_shade, lw=0, zorder=1)
         if curve.mark is Mark.CLOUD:
@@ -96,12 +107,15 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
             at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
             ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
         if curve.exact is not None:
-            order = np.argsort(x)
             ax.plot(x[order], curve.exact[order], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
         if marked is not None and curve.mark is not Mark.CLOUD:
-            ax.plot([marked.at], [np.interp(marked.at, x, curve.values)], "o", ms=look.dot_size, color=curve.colour, mec=look.paper, zorder=5, clip_on=False)
+            if not np.nanmin(x) <= marked.at <= np.nanmax(x):
+                raise FigureError(
+                    f"curve {curve.name!r} runs from {np.nanmin(x):g} to {np.nanmax(x):g} and has no value at the marked {marked.at:g}: mark a place that every curve reaches."
+                )
+            ax.plot([marked.at], [np.interp(marked.at, x[order], curve.values[order])], "o", ms=look.dot_size, color=curve.colour, mec=look.paper, zorder=5, clip_on=False)
     if marked is not None:
-        ax.axvline(marked.at, color=look.grey, lw=1.0, ls=":", zorder=2)
+        ax.axvline(marked.at, color=look.grey, lw=look.marked_width, ls=":", zorder=2)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(labelsize=look.text_size, colors=look.ink)
 
@@ -150,10 +164,15 @@ def draw(
     ``along``: what the axis along is. ``exact``: what the dashed curves are. ``level``: a value of the quantity marked across the panels. ``band``: what the bands are.
 
     Raises:
-        FigureError: the rows differ in their number of panels.
+        FigureError: the rows differ in their number of panels, a panel has no curve, or bands stand without words for them (or the words without a band).
     """
     if len({len(row.panels) for row in rows}) != 1 or not rows[0].panels:
         raise FigureError(f"every row needs the same number of panels, at least one; here {[len(row.panels) for row in rows]}.")
+    curves = [curve for row in rows for panel in row.panels for curve in panel.curves]
+    if empty := [panel.title for row in rows for panel in row.panels if not panel.curves]:
+        raise FigureError(f"the panels {empty} have no curve: give each at least one, or leave the panel out.")
+    if any(curve.band is not None for curve in curves) != bool(band):
+        raise FigureError("bands need words that say what they are, and words need a band: give both `band` and the curves' bands, or neither.")
     columns = len(rows[0].panels)
     line = LINE_HEIGHT / POINTS
     head = look.gap_in * 1.5 + (look.title_size + 2 * look.text_size) * line
@@ -179,11 +198,9 @@ def draw(
             ax.tick_params(labelbottom=row.own_scales or row is rows[-1])
     for ax in axes[-1]:
         ax.set_xlabel(along, fontsize=look.text_size, color=look.ink)
-    handles: list[Line2D | Patch] = (
-        [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(c.exact is not None for r in rows for p in r.panels for c in p.curves) else []
-    )
+    handles: list[Line2D | Patch] = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(curve.exact is not None for curve in curves) else []
     if marked is not None:
-        handles.append(Line2D([], [], color=look.grey, lw=1.0, ls=":", marker="o", ms=look.dot_size, mfc=look.grey, mec=look.paper, label=marked.words))
+        handles.append(Line2D([], [], color=look.grey, lw=look.marked_width, ls=":", marker="o", ms=look.dot_size, mfc=look.grey, mec=look.paper, label=marked.words))
     if band:
         handles.append(Patch(color=look.grey, alpha=look.band_shade, lw=0, label=band))
     if level is not None:

@@ -7,6 +7,7 @@ The caller gives names and numbers, never a place.
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -37,6 +38,11 @@ class Found:
     value: float
     said: str
     error: float | None = None
+
+    def __post_init__(self) -> None:
+        """Refuses a result that would leave its row empty without a word."""
+        if not math.isfinite(self.value) or (self.error is not None and not (math.isfinite(self.error) and self.error >= 0.0)):
+            raise FigureError(f"the result {self.said!r} has the value {self.value} and the error {self.error}: give finite numbers, the error 0 or more, or None if it has none.")
 
 
 @dataclass(frozen=True)
@@ -96,15 +102,15 @@ def _limits(groups: Sequence[Group], columns: Sequence[Column]) -> list[tuple[fl
     return limits
 
 
-def _errors_lead(groups: Sequence[Group], column: int) -> bool:
-    """Whether every error bar of a column is longer than its longest bar: the values are then dots, since a bar of nearly no length marks no place."""
-    results = [(entry.found[column], group.right[column]) for group in groups for entry in group.entries]
+def _errors_lead(groups: Sequence[Group]) -> bool:
+    """Whether every error bar is longer than the longest bar: the values are then dots, in all columns, since a bar of nearly no length marks no place."""
+    results = [(found, right) for group in groups for entry in group.entries for found, right in zip(entry.found, group.right, strict=True)]
     return min(found.error or 0.0 for found, _ in results) > max(abs(found.value - right) for found, right in results)
 
 
 def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], column: int, limits: tuple[float, float], look: Look) -> None:
     """The results of one column, each a bar from what is right to its value (a dot where the errors lead) with its error, each group in its ``rows``."""
-    dots = _errors_lead(groups, column)
+    dots = _errors_lead(groups)
     for group, places in zip(groups, rows, strict=True):
         right = group.right[column]
         # not cut at the panel's edge, where it often stands
@@ -182,6 +188,6 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
             fig.text(after / page, at, group.note, ha="left", va="center", fontsize=look.text_size, color=look.grey)
     handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.grey, lw=look.exact_width, ls=DASHES, label=right)]
     if error:
-        handles.append(_error(fig.axes[0], [], [], [], look, look.grey if _errors_lead(groups, 0) else None, error))
+        handles.append(_error(fig.axes[0], [], [], [], look, look.grey if _errors_lead(groups) else None, error))
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1 - below / height), ncol=len(handles), frameon=False, fontsize=look.text_size, borderpad=0.2)
     return fig

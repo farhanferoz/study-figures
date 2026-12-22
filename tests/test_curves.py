@@ -51,7 +51,13 @@ def test_curves_at_their_own_places_against_a_level() -> None:
     one = Curve("up", few / 7, LOOK.series[0], band=bands[0], along=few, mark=Mark.DOTTED_LINE)
     other = Curve("down", -more / 12, LOOK.series[1], band=bands[1], along=more, mark=Mark.DOTTED_LINE)
     fig = draw(
-        np.array([]), [Row("edge", (Panel("new rows", (one, other)), Panel("training rows", (one,))))], "a title", LOOK, "predicted move at least", level=Level(0.0, "no better")
+        np.array([]),
+        [Row("edge", (Panel("new rows", (one, other)), Panel("training rows", (one,))))],
+        "a title",
+        LOOK,
+        "predicted move at least",
+        level=Level(0.0, "no better"),
+        band="range",
     )
     check(fig, LOOK)
     for ax in fig.axes:
@@ -87,3 +93,27 @@ def test_single_rows_stand_above_the_curve_that_is_read_off_them() -> None:
 def test_rows_with_different_numbers_of_panels_are_refused() -> None:
     with pytest.raises(FigureError, match="same number of panels"):
         draw(X, [Row("one", (panel("a"), panel("b"))), Row("other", (panel("a"),))], "a title", LOOK, "input x")
+
+
+def test_curves_that_would_mislead_are_refused() -> None:
+    long, short = np.array([0.0, 1.0, 2.0]), np.array([0.0, 1.0])
+    for part in ({"exact": short}, {"band": (short, long)}, {"band": (long, short)}, {"deviation": short}, {"along": short}):
+        with pytest.raises(FigureError, match="curve 'a' has 3 values"):
+            Curve("a", long, LOOK.series[0], **part)
+    plain, banded = (Curve("a", long, LOOK.series[0], along=long, band=band) for band in (None, (long - 1, long + 1)))
+    for curve, words in ((banded, ""), (plain, "95% range")):
+        with pytest.raises(FigureError, match="bands need words"):
+            draw(np.array([]), [Row("y", (Panel("", (curve,)),))], "a title", LOOK, "x", band=words)
+    with pytest.raises(FigureError, match="no value at the marked 7"):
+        draw(np.array([]), [Row("y", (Panel("", (plain,)),))], "a title", LOOK, "x", Marked(7.0, "here"))
+    with pytest.raises(FigureError, match=r"\['none'\] have no curve"):
+        draw(np.array([]), [Row("y", (Panel("some", (plain,)), Panel("none", ())))], "a title", LOOK, "x")
+    plt.close("all")
+
+
+def test_the_mark_stands_on_the_curve_whatever_the_order_of_its_places() -> None:
+    curve = Curve("a", np.array([1.0, 5.0, 2.0]), LOOK.series[0], along=np.array([3.0, 1.0, 2.0]))
+    fig = draw(np.array([]), [Row("y", (Panel("", (curve,)),))], "a title", LOOK, "x", Marked(1.5, "here"))
+    (dot,) = [line.get_xydata()[0].tolist() for line in fig.axes[0].lines if line.get_marker() == "o"]
+    assert dot == [1.5, 3.5]
+    plt.close(fig)

@@ -106,3 +106,16 @@ def test_a_value_is_a_dot_where_its_error_bar_is_longer_than_any_bar() -> None:
     assert dots == [pytest.approx((18.1, 1)), pytest.approx((17.7, 2))]
     assert not fig.axes[0].patches, "a dot stands alone: a sliver of a bar beside it reads as something of its own"
     plt.close(fig)
+
+
+def test_one_figure_has_dots_or_bars_not_both() -> None:
+    near, far = Found(1.0, "1.0", 5.0), Found(9.0, "9.0", 5.0)  # an error longer than the bar, and a bar longer than the error
+    fig = draw([Group("g", (Entry("a", (near, far), LOOK.series[0]), Entry("b", (near, far), LOOK.series[1])), (0.0, 0.0))], [Column("y"), Column("z")], "a title", LOOK, **ONE)
+    assert [len(ax.patches) for ax in fig.axes] == [2, 2], "the words for the error bar are drawn once, for every column"
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(("value", "error"), [(np.nan, 0.1), (np.inf, None), (1.0, np.nan), (1.0, -0.1)])
+def test_a_result_that_would_leave_its_row_empty_is_refused(value: float, error: float | None) -> None:
+    with pytest.raises(FigureError, match="give finite numbers"):
+        Found(value, "a number", error)
