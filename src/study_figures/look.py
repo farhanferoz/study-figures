@@ -64,6 +64,10 @@ class Look:
         if self.nodes_drawn < FEWEST_NODES or self.nodes_drawn % 2 == 0:
             raise ValueError(f"nodes_drawn is {self.nodes_drawn}: give an odd number, {FEWEST_NODES} or more, so that the dots stand in the middle of a layer.")
 
+    def colour(self, role: int | str) -> str:
+        """The colour a settings file names: a place in the series, or a setting of the look such as ``grey``."""
+        return self.series[role] if isinstance(role, int) else str(getattr(self, role))
+
     def fonts(self) -> AbstractContextManager[None]:
         """The figure's font, in words and in formulas, for as long as a figure is measured, drawn or written; other figures keep theirs."""
         return mpl.rc_context(
