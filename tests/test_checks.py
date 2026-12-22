@@ -1,0 +1,99 @@
+"""A figure with a fault is refused, the fault named, and nothing is written; a clean one leaves its picture, table and note."""
+
+import re
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pandas as pd
+import pytest
+from matplotlib.figure import Figure
+
+from study_figures.checks import FigureError, check, text_faults
+from study_figures.look import Look
+from study_figures.save import save
+
+LOOK = Look.load()
+
+
+def clean() -> Figure:
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.plot([0, 1], [0, 1], color=LOOK.series[0])
+    ax.set(xlabel="input", ylabel="output", title="a title")
+    fig.tight_layout()
+    return fig
+
+
+@pytest.mark.parametrize(
+    ("words", "place", "look", "named"),
+    [
+        (("best", "picked"), (0.5, 0.3), {}, "overlap: 'best' and 'picked'"),
+        (("outside",), (0.99, 0.3), {}, "cut off at the image's edge: 'outside'"),
+        (("touching",), (0.0, 0.5), {}, "cut off at the image's edge: 'touching'"),
+        (("tiny",), (0.6, 0.3), {"fontsize": 5}, "5.0 points on the page, under 9.9: 'tiny'"),
+        (("pale",), (0.6, 0.3), {"color": "#e8e8e8"}, "TEXT_CONTRAST"),
+        (("struck",), (0.5, 0.5), {}, "TEXT_ON_LINE"),
+    ],
+)
+def test_a_fault_is_refused_by_name(words, place, look, named: str) -> None:
+    fig = clean()
+    for word in words:
+        if named == "TEXT_ON_LINE":
+            fig.axes[0].text(*place, word, ha="center", va="center", **look)
+        else:
+            fig.text(*place, word, **look) if "color" not in look else fig.axes[0].text(*place, word, **look)
+    with pytest.raises(FigureError) as refusal:
+        check(fig, LOOK)
+    assert named in str(refusal.value)
+    plt.close(fig)
+
+
+def test_a_wider_picture_counts_at_the_size_the_page_shows_it() -> None:
+    fig = clean()
+    assert text_faults(fig, 9.0, 8.0) == []
+    assert any("under 9.0: 'a title'" in fault for fault in text_faults(fig, 9.0, 3.0))
+    plt.close(fig)
+
+
+def test_a_refused_figure_leaves_no_file_and_a_clean_one_all_three(tmp_path: Path) -> None:
+    table = pd.DataFrame({"x": [0, 1]})
+    bad = clean()
+    bad.text(0.99, 0.5, "outside")
+    with pytest.raises(FigureError):
+        save(bad, tmp_path / "figure.png", "message", table, "note", LOOK)
+    assert list(tmp_path.iterdir()) == []
+    save(clean(), tmp_path / "figure.png", "message", table, "note", LOOK)
+    assert {p.suffix for p in tmp_path.iterdir()} == {".png", ".csv", ".md"}
+    plt.close("all")
+
+
+def test_a_project_changes_only_what_it_names(tmp_path: Path) -> None:
+    (own := tmp_path / "own.yaml").write_text("dpi: 90\n")
+    assert Look.load(own).dpi == 90
+    assert Look.load(own).ink == LOOK.ink
+    own.write_text("")
+    assert Look.load(own) == LOOK
+
+
+@pytest.mark.parametrize(("settings", "named"), [("nodes_drawn: 4", "give an odd number"), ("nodes_drawn: 1", "3 or more"), ("colour: red", "sets ['colour'], which no look has")])
+def test_a_setting_that_cannot_work_is_refused(tmp_path: Path, settings: str, named: str) -> None:
+    (own := tmp_path / "own.yaml").write_text(settings)
+    with pytest.raises(ValueError, match=re.escape(named)):
+        Look.load(own)
+
+
+def test_a_name_that_is_no_picture_is_refused_before_anything_is_written(tmp_path: Path) -> None:
+    with pytest.raises(FigureError, match="is no picture"):
+        save(clean(), tmp_path / "figure.csv", "message", pd.DataFrame(), "note", LOOK)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_check_measures_in_the_look_s_own_font() -> None:
+    fig = clean()
+    with LOOK.fonts():
+        fig.text(0.5, 0.02, "$m$", ha="center")
+    seen = []
+    draws = fig.canvas.draw
+    fig.canvas.draw = lambda *a, **k: (seen.append(plt.rcParams["mathtext.rm"]), draws(*a, **k))[1]
+    check(fig, LOOK)
+    assert set(seen) == {LOOK.font}
+    plt.close(fig)

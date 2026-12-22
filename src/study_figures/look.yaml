@@ -1,0 +1,43 @@
+# How every figure looks. A project's own file names only what it changes (Look.load).
+page_width_in: 8.33     # the width a note shows a picture at; a figure is never wider
+dpi: 200
+edge_in: 0.05           # what a text keeps from the image's edge: at the edge itself it reads as cut off
+font: Roboto            # comes with dartwork-mpl, so it is there wherever this library is
+title_size: 13.0        # points
+heading_size: 12.0
+text_size: 10.5
+smallest_text: 9.9      # points on the page; smaller text is refused
+ink: "#1a1a1a"          # words, arrows, the exact curves
+paper: "#ffffff"        # the ground of the picture, and inside nodes and boxes
+grey: "#5f6368"         # secondary words
+line: "#9aa0a8"         # weights between nodes, thin rules
+ground: "#eef0f3"       # the pale ground of what belongs together
+training: "#b3261e"     # the training: the loss, and only it
+series: ["#1f6fc4", "#b35900", "#7a3fc4", "#0f7a55"]   # classes or models, in order; each reads as text on white and on the ground
+# Rules of dartwork-mpl's check that do not refuse a figure: opinions on form, or read by our own check already.
+not_refused:
+  SMALL_PANEL: small panels are the point of a grid of cases
+  TEXT_COLUMN_GAP: a column of explanations stands apart on purpose
+  UNDERUSED_CANVAS: the page width is fixed
+  MATPLOTLIB_COLORMAP: a matter of taste
+  TEXT_MISALIGNMENT: numbers in circles are centred on their circle
+# Architectures (architecture.py), in inches
+nodes_drawn: 5          # places in a layer that has more nodes, the middle one for '...': an odd number, 3 or more
+node_in: 0.18           # an empty node
+pad_in: 0.06            # around a number in its circle, words in their box, and between neighbours of one block
+gap_in: 0.16            # between two blocks of a row
+frame_in: 0.1           # from a frame to what it holds
+weights_in: 0.5         # between two rows joined by weights
+arrow_in: 0.34          # between two rows joined by arrows
+weight_width: 0.5       # points, a line between two nodes
+strong_weight_width: 0.75  # the weights the figure is about, in ink
+arrow_width: 1.3
+strong_arrow_width: 2.4
+arrow_head: 14.0
+edge_width: 1.7         # around a number or a box; an empty node has half
+# Curves (curves.py)
+panel_in: 2.6           # height of a panel
+curve_width: 2.6        # points
+exact_width: 1.4        # points, dashed, in ink
+dot_size: 7.0           # points, at the marked input
+band_shade: 0.18        # opacity of a band

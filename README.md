@@ -1,0 +1,50 @@
+# study-figures
+
+Figures for research notes. A figure is **described, never placed by hand**: you say what there is and what it comes from, the library works out where it stands, checks that it can be read, and refuses it if it cannot.
+
+| Module | What it draws or does |
+|---|---|
+| `architecture` | Networks side by side: layers of nodes, numbers, results, and what comes from what. The same thing is in the same row in every network |
+| `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels |
+| `checks` | Refuses words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
+| `save` | Writes the picture, a table of every plotted value and a note of how each is computed; a refused figure leaves no file |
+| `look` | Sizes, font and colours, one file (`look.yaml`); a project's own file changes only what it names |
+
+## A network
+
+```python
+from pathlib import Path
+
+import pandas as pd
+from study_figures.architecture import draw
+from study_figures.network import Block, Kind, Link, Network, Shape, Words, numbers
+from study_figures.look import Look
+from study_figures.save import save
+
+look = Look.load()
+values = [0.2, 0.5, 0.3]
+network = Network(
+    "A classifier",
+    blocks=(
+        Block("input", Shape.CIRCLE, count=1, words=(Words("input x"),)),
+        Block("hidden", Shape.CIRCLE, count=64, words=(Words("64 nodes"),)),
+        numbers("p", Shape.CIRCLE, values, look.series[:3], (Words("probability of each class"),)),
+        Block("answer", Shape.BOX, words=(Words("Most likely class", bold=True), Words("class 2"))),
+    ),
+    links=(Link("input", "hidden", Kind.WEIGHTS), Link("hidden", "p", Kind.WEIGHTS), Link("p", "answer")),
+)
+figure = draw([network], "A network gives the probability of each class", look)
+save(figure, Path("classifier.png"), "The network gives a probability for each class.", pd.DataFrame({"class": [1, 2, 3], "p": values}), "Made-up numbers.", look)
+```
+
+There is no argument for a position, a size or a row. If a figure is refused, the message names what is in the way and what to change in the description.
+
+What the outlines mean: a circle is computed by the network, a square is a number that the network does not give, a box holds words. A pale ground lies under blocks that something goes into together, a bracket under blocks that are used together.
+
+## Install
+
+```bash
+uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.1.0"
+```
+
+Python 3.12 or later. Tests: `pytest tests`.
