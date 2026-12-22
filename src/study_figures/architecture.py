@@ -15,7 +15,7 @@ from study_figures.checks import FigureError
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Block, Kind, Link, Network, Shape, Words
 from study_figures.placing import Placed, Rect, place
-from study_figures.words import Ruler
+from study_figures.words import Ruler, put
 
 SMALL = 0.2  # of half a node: a rounded corner, and each of the three dots that stand for the nodes left out
 DOTS_APART = 0.7  # of half a node, between two of these dots
@@ -126,11 +126,6 @@ class _Pen:
             self.words(right + gap, y, words, "left")
 
 
-def _line_height(line: Sequence[Words], ruler: Ruler) -> float:
-    """The room of words beside each other."""
-    return max((ruler.height(words) for words in line), default=0.0)
-
-
 @in_its_fonts
 def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequence[Words]] = (), foot: Sequence[Words] = ()) -> Figure:
     """The networks side by side under a title; ``key`` holds lines of words that say what colours and shapes mean, ``foot`` lines under everything.
@@ -147,7 +142,7 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
         named = ", ".join(f"{p.network.title!r} {w:.1f}" for p, w in zip(placed, widths, strict=True))
         raise FigureError(f"the networks are {-free:.1f} inches wider than the page together ({named}): shorten the words of the widest row, or draw fewer.")
     heading, headline = Words("", bold=True, size=look.heading_size), Words(title, bold=True, size=look.title_size)
-    top = look.gap_in + ruler.height(headline) + sum(_line_height(line, ruler) for line in key) + look.gap_in
+    top = look.gap_in + ruler.height(headline) + sum(ruler.line_height(line) for line in key) + look.gap_in
     first = top + ruler.height(heading) + look.gap_in
     bottom = first + max(s.bottom for s in spans)
     under = bottom + look.gap_in + max(ruler.area(p.network.footer)[1] for p in placed) + (look.gap_in if foot else 0)
@@ -158,14 +153,7 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
     ax.axis("off")
     pen = _Pen(ax, Ruler(look, fig))
     pen.words(look.page_width_in / 2, look.gap_in + ruler.height(headline) / 2, headline)
-    line_top = look.gap_in + ruler.height(headline)
-    for line in key:
-        wide = [pen.ruler.width(w) for w in line]
-        x = (look.page_width_in - sum(wide) - look.gap_in * (len(line) - 1)) / 2
-        for words, width in zip(line, wide, strict=True):
-            pen.words(x, line_top + _line_height(line, pen.ruler) / 2, words, "left")
-            x += width + look.gap_in
-        line_top += _line_height(line, pen.ruler)
+    put(fig, key, look.gap_in + ruler.height(headline), look)
     left = look.edge_in + free / (2 * len(placed))
     for one, span, width in zip(placed, spans, widths, strict=True):
         middle = left + width / 2

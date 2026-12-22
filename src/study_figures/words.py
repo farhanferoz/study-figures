@@ -42,6 +42,25 @@ class Ruler:
         size = self.size(words) / POINTS
         return max(LINE_HEIGHT * size, self.drawn(words)[1] + AIR * size)
 
+    def line_height(self, line: Sequence[Words]) -> float:
+        """The room of words beside each other."""
+        return max((self.height(words) for words in line), default=0.0)
+
     def area(self, lines: Sequence[Words]) -> tuple[float, float]:
         """Width and height of lines under each other."""
         return max((self.width(w) for w in lines), default=0.0), sum(self.height(w) for w in lines)
+
+
+def put(fig: Figure, lines: Sequence[Sequence[Words]], top: float, look: Look) -> float:
+    """Lines of words, each centred on the page, from ``top`` inches below its upper edge; returns where they end."""
+    ruler = Ruler(look, fig)
+    page, height = fig.get_size_inches()
+    for line in lines:
+        high, wide = ruler.line_height(line), [ruler.width(words) for words in line]
+        x = (page - sum(wide) - look.gap_in * (len(line) - 1)) / 2
+        for words, width in zip(line, wide, strict=True):
+            weight = "bold" if words.bold else "normal"
+            fig.text(x / page, 1 - (top + high / 2) / height, words.text, fontsize=ruler.size(words), color=words.colour or look.ink, weight=weight, va="center")
+            x += width + look.gap_in
+        top += high
+    return top
