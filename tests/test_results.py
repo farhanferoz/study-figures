@@ -104,4 +104,5 @@ def test_a_value_is_a_dot_where_its_error_bar_is_longer_than_any_bar() -> None:
     check(fig, LOOK)
     dots = [tuple(line.get_xydata()[0]) for line in fig.axes[0].lines if line.get_marker() == "o" and len(line.get_xdata())]
     assert dots == [pytest.approx((18.1, 1)), pytest.approx((17.7, 2))]
+    assert not fig.axes[0].patches, "a dot stands alone: a sliver of a bar beside it reads as something of its own"
     plt.close(fig)

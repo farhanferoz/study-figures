@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from study_figures.checks import FigureError, check
-from study_figures.curves import Curve, Level, Marked, Panel, Row, draw
+from study_figures.curves import Curve, Level, Mark, Marked, Panel, Row, draw, table
 from study_figures.look import Look
 
 LOOK = Look.load()
@@ -38,13 +38,18 @@ def test_the_panels_of_a_row_share_one_scale() -> None:
     left, right = fig.axes
     assert left.get_ylim()[1] < 1.2 < 3.0 < right.get_ylim()[1]
     plt.close(fig)
+    short, long = (Curve("one", np.ones(2), LOOK.series[0], along=np.array([0.0, end])) for end in (1.0, 50.0))
+    fig = draw(np.array([]), [Row("edge", (Panel("few", (short,)), Panel("many", (long,))), own_scales=True), Row("edge", (Panel("few", (short,)),) * 2)], "a title", LOOK, "move")
+    assert [ax.get_xlim()[1] for ax in fig.axes] == [1.0, 50.0, 1.0, 1.0], "an axis along that is its own does not stretch another row's"
+    check(fig, LOOK)
+    plt.close(fig)
 
 
 def test_curves_at_their_own_places_against_a_level() -> None:
     few, more = np.array([0.0, 2.0, 7.0]), np.array([0.0, 3.0, 12.0])
     bands = [(values - 0.2, values + 0.2) for values in (few / 7, -more / 12)]
-    one = Curve("up", few / 7, LOOK.series[0], band=bands[0], along=few, dotted=True)
-    other = Curve("down", -more / 12, LOOK.series[1], band=bands[1], along=more, dotted=True)
+    one = Curve("up", few / 7, LOOK.series[0], band=bands[0], along=few, mark=Mark.DOTTED_LINE)
+    other = Curve("down", -more / 12, LOOK.series[1], band=bands[1], along=more, mark=Mark.DOTTED_LINE)
     fig = draw(
         np.array([]), [Row("edge", (Panel("new rows", (one, other)), Panel("training rows", (one,))))], "a title", LOOK, "predicted move at least", level=Level(0.0, "no better")
     )
@@ -56,6 +61,27 @@ def test_curves_at_their_own_places_against_a_level() -> None:
     np.testing.assert_allclose(drawn, [np.c_[few, few / 7], np.c_[more, -more / 12]])
     assert "no better" in [text.get_text() for text in fig.legends[0].get_texts()]
     plt.close(fig)
+
+
+def test_single_rows_stand_above_the_curve_that_is_read_off_them() -> None:
+    moves, happened = np.array([7.0, 1.0, 4.0]), np.array([5.0, -2.0, 6.0])
+    cloud = Curve("kept", happened, LOOK.series[0], exact=moves, along=moves, mark=Mark.CLOUD)
+    curve = Curve("edge", np.array([1.0, 2.0]), LOOK.series[1], band=(np.array([0.5, 1.0]), np.array([1.5, 3.0])), along=np.array([1.0, 5.0]))
+    rows = [Row("what happened", (Panel("", (cloud,)),)), Row("edge", (Panel("", (curve,)),))]
+    fig = draw(np.array([]), rows, "a title", LOOK, "predicted move", Marked(3.0, "the threshold"), band="95% range")
+    check(fig, LOOK)
+    above, below = fig.axes
+    assert above.get_xlim() == below.get_xlim() == (1.0, 7.0)
+    dots = [line.get_xydata().tolist() for line in above.lines if line.get_marker() == "o"]
+    assert dots == [np.c_[moves, happened].tolist()], "the single rows, and no mark on them: they are no curve to read a value from"
+    right = next(line for line in above.lines if line.get_linestyle() == "--")
+    np.testing.assert_array_equal(right.get_xdata(), [1.0, 4.0, 7.0])
+    assert {"95% range", "the threshold", "exact"} == {text.get_text() for text in fig.legends[0].get_texts()}
+    plt.close(fig)
+    written = table(np.array([]), rows, "predicted move")
+    assert written[["curve", "predicted move", "value", "exact"]].iloc[:3].to_numpy().tolist() == [["kept", m, h, m] for m, h in zip(moves, happened, strict=True)]
+    assert written[["low", "high"]].iloc[3:].to_numpy().tolist() == [[0.5, 1.5], [1.0, 3.0]]
+    assert written["low"].isna().tolist() == [True] * 3 + [False] * 2
 
 
 def test_rows_with_different_numbers_of_panels_are_refused() -> None:

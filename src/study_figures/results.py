@@ -1,6 +1,7 @@
 """Results in rows: each a bar with its number and its error, in groups, and in every group the value that would be right.
 
-A bar runs from the right value to the result, so its length is how far off the result is. The caller gives names and numbers, never a place.
+A bar runs from the right value to the result, so its length is how far off the result is. Where every error is longer than that, a dot stands in place of the bar.
+The caller gives names and numbers, never a place.
 """
 
 from __future__ import annotations
@@ -102,14 +103,15 @@ def _errors_lead(groups: Sequence[Group], column: int) -> bool:
 
 
 def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], column: int, limits: tuple[float, float], look: Look) -> None:
-    """The results of one column, each a bar from what is right to its value with its error, each group in its ``rows``."""
+    """The results of one column, each a bar from what is right to its value (a dot where the errors lead) with its error, each group in its ``rows``."""
     dots = _errors_lead(groups, column)
     for group, places in zip(groups, rows, strict=True):
         right = group.right[column]
         ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3)
         for row, entry in zip(places, group.entries, strict=True):
             found = entry.found[column]
-            ax.barh(row, found.value - right, left=right, height=THICK, color=entry.colour, alpha=look.result_shade, lw=0, zorder=1)
+            if not dots:
+                ax.barh(row, found.value - right, left=right, height=THICK, color=entry.colour, alpha=look.result_shade, lw=0, zorder=1)
             if found.error is not None:
                 _error(ax, [found.value], [row], [found.error], look, entry.colour if dots else None)
     ax.set(xlim=limits, ylim=(rows[-1][-1] + 0.5, -0.5), yticks=[])

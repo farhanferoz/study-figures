@@ -55,6 +55,8 @@ class Look:
     exact_width: float
     dot_size: float
     band_shade: float
+    cloud_dot: float
+    cloud_shade: float
     result_shade: float
 
     def __post_init__(self) -> None:

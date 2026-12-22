@@ -7,12 +7,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 from study_figures.checks import FigureError
 from study_figures.look import Look, in_its_fonts
@@ -21,11 +24,19 @@ from study_figures.words import LINE_HEIGHT, POINTS
 DASHES = (0, (4, 2))  # of an exact curve
 
 
+class Mark(StrEnum):
+    """How the values of a curve are drawn."""
+
+    LINE = "line"
+    DOTTED_LINE = "dotted line"  # with a dot at every value, where there are few
+    CLOUD = "cloud"  # a small dot for each value and no line: single rows, in no order
+
+
 @dataclass(frozen=True)
 class Curve:
     """Values along the shared input, or at the curve's own places ``along`` (nan: not drawn there).
 
-    ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length. ``dotted``: a dot at every value, where there are few.
+    ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length.
     """
 
     name: str
@@ -35,7 +46,7 @@ class Curve:
     band: tuple[np.ndarray, np.ndarray] | None = None
     deviation: np.ndarray | None = None
     along: np.ndarray | None = None
-    dotted: bool = False
+    mark: Mark = Mark.LINE
 
 
 @dataclass(frozen=True)
@@ -48,7 +59,7 @@ class Panel:
 
 @dataclass(frozen=True)
 class Row:
-    """Panels that share the axis across: one quantity, on one scale unless ``own_scales`` gives each panel its own."""
+    """Panels of one quantity, on one scale along and up unless ``own_scales`` gives each panel its own."""
 
     quantity: str
     panels: tuple[Panel, ...]
@@ -77,13 +88,17 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
         x = shared if curve.along is None else curve.along
         if curve.band is not None:
             ax.fill_between(x, *curve.band, color=curve.colour, alpha=look.band_shade, lw=0, zorder=1)
-        ax.plot(x, curve.values, "o-" if curve.dotted else "-", color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3)
+        if curve.mark is Mark.CLOUD:
+            ax.plot(x, curve.values, "o", color=curve.colour, ms=look.cloud_dot, mew=0, alpha=look.cloud_shade, zorder=2)
+        else:
+            ax.plot(x, curve.values, "o-" if curve.mark is Mark.DOTTED_LINE else "-", color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3)
         if curve.deviation is not None:
             at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
             ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
         if curve.exact is not None:
-            ax.plot(x, curve.exact, color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
-        if marked is not None:
+            order = np.argsort(x)
+            ax.plot(x[order], curve.exact[order], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
+        if marked is not None and curve.mark is not Mark.CLOUD:
             ax.plot([marked.at], [np.interp(marked.at, x, curve.values)], "o", ms=look.dot_size, color=curve.colour, mec=look.paper, zorder=5)
     if marked is not None:
         ax.axvline(marked.at, color=look.grey, lw=1.0, ls=":", zorder=2)
@@ -102,11 +117,33 @@ def _names(fig: Figure, rows: Sequence[Row], top: float, look: Look) -> None:
         left += width + 2 * look.gap_in
 
 
+def table(x: np.ndarray, rows: Sequence[Row], along: str) -> pd.DataFrame:
+    """Every plotted value, a line for each; ``along`` names the column of the places along the axis."""
+    parts = []
+    for row in rows:
+        for panel in row.panels:
+            for curve in panel.curves:
+                low, high = curve.band or (np.nan, np.nan)
+                places = {along: x if curve.along is None else curve.along, "value": curve.values, "low": low, "high": high}
+                parts.append(
+                    pd.DataFrame({"quantity": row.quantity, "panel": panel.title, "curve": curve.name} | places | {"exact": np.nan if curve.exact is None else curve.exact})
+                )
+    return pd.concat(parts, ignore_index=True)
+
+
+def _ends(x: np.ndarray, panels: Sequence[Panel]) -> tuple[float, float]:
+    """The first and the last place at which the curves of some panels stand."""
+    places = np.concatenate([x if curve.along is None else curve.along for panel in panels for curve in panel.curves])
+    return float(np.nanmin(places)), float(np.nanmax(places))
+
+
 @in_its_fonts
-def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str, marked: Marked | None = None, exact: str = "exact", level: Level | None = None) -> Figure:
+def draw(
+    x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str, marked: Marked | None = None, exact: str = "exact", level: Level | None = None, band: str = ""
+) -> Figure:
     """The panels under a title and the names of the curves: a row for each quantity, on one scale.
 
-    ``along``: what the shared axis is. ``exact``: what the dashed curves are. ``level``: a value of the quantity marked across the panels.
+    ``along``: what the axis along is. ``exact``: what the dashed curves are. ``level``: a value of the quantity marked across the panels. ``band``: what the bands are.
 
     Raises:
         FigureError: the rows differ in their number of panels.
@@ -116,7 +153,7 @@ def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str,
     columns = len(rows[0].panels)
     line = LINE_HEIGHT / POINTS
     head = look.gap_in * 1.5 + (look.title_size + 2 * look.text_size) * line
-    fig, axes = plt.subplots(len(rows), columns, figsize=(look.page_width_in, head + len(rows) * look.panel_in), sharex=True, sharey=False, squeeze=False)
+    fig, axes = plt.subplots(len(rows), columns, figsize=(look.page_width_in, head + len(rows) * look.panel_in), squeeze=False)
     titles = {panel.title for panel in rows[0].panels}
     for row, places in zip(rows, axes, strict=True):
         for panel, ax in zip(row.panels, places, strict=True):
@@ -131,13 +168,20 @@ def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str,
             for ax in places:
                 ax.set_ylim(low, high)
                 ax.tick_params(labelleft=ax is places[0])
-    every = [x, *(c.along for row in rows for panel in row.panels for c in panel.curves if c.along is not None)]
+    one_scale = [panel for row in rows if not row.own_scales for panel in row.panels]
+    for row, places in zip(rows, axes, strict=True):
+        for panel, ax in zip(row.panels, places, strict=True):
+            ax.set_xlim(*_ends(x, [panel] if row.own_scales else one_scale))
+            ax.tick_params(labelbottom=row.own_scales or row is rows[-1])
     for ax in axes[-1]:
         ax.set_xlabel(along, fontsize=look.text_size, color=look.ink)
-        ax.set_xlim(min(np.nanmin(places) for places in every if len(places)), max(np.nanmax(places) for places in every if len(places)))
-    handles = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(c.exact is not None for r in rows for p in r.panels for c in p.curves) else []
+    handles: list[Line2D | Patch] = (
+        [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(c.exact is not None for r in rows for p in r.panels for c in p.curves) else []
+    )
     if marked is not None:
         handles.append(Line2D([], [], color=look.grey, lw=1.0, ls=":", marker="o", ms=look.dot_size, mfc=look.grey, mec=look.paper, label=marked.words))
+    if band:
+        handles.append(Patch(color=look.grey, alpha=look.band_shade, lw=0, label=band))
     if level is not None:
         handles.append(Line2D([], [], color=look.ink, lw=look.exact_width, ls=":", label=level.words))
     height = fig.get_figheight()

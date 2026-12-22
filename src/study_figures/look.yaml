@@ -41,5 +41,7 @@ curve_width: 2.6        # points
 exact_width: 1.4        # points, dashed, in ink
 dot_size: 7.0           # points, at the marked input
 band_shade: 0.18        # opacity of a band
+cloud_dot: 2.6          # points, one of many single rows
+cloud_shade: 0.45       # its opacity: where rows are many, their dots lie on each other
 # Results in rows (results.py)
 result_shade: 0.6       # opacity of a result's bar: an error bar in ink still shows on it
