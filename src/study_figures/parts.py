@@ -149,7 +149,7 @@ class _Block:
     def law(self) -> tuple[Words, Words]:
         """The sum of the two pieces, and its root."""
         inside, between, total = (f"{v:.{self.places}f}" for v in (self.whole.inside, self.whole.between, self.whole.inside + self.whole.between))
-        return Words(f"{inside} + {between} = {total}"), Words(f"{self.deviation} $\\sqrt{{{total}}}$ = {self.whole.deviation:.1f}", bold=True)
+        return Words(f"{inside} + {between} = {total}"), Words(f"{self.deviation} $\\sqrt{{\\mathbf{{{total}}}}}$ = {self.whole.deviation:.1f}", bold=True)
 
 
 def _marks(ax: Axes, block: _Block, look: Look) -> None:
@@ -230,7 +230,9 @@ def draw(wholes: Sequence[Whole], title: str, look: Look, wording: Wording, foot
     for column, over in heads.items():
         for up, words in enumerate(reversed(over)):
             y = first - look.gap_in / 2 - (up + 0.5) * line
-            if column != "variance":
+            if column == "number":  # it ends where its numbers end
+                write(words, left[column] + wide[column], y, "right")
+            elif column != "variance":
                 write(words, left[column] + wide[column] / 2, y, "center")
             elif up < len(faces):  # one of the two pieces, with its colour
                 fill(left[column], y - square / 2, square, square, faces[len(faces) - 1 - up])

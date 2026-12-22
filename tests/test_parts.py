@@ -53,7 +53,7 @@ def test_what_is_printed_adds_up_for_a_reader() -> None:
         for law, root in laws:
             inside, between, total = re.fullmatch(r"([\d.]+) \+ ([\d.]+) = ([\d.]+)", law).groups()
             assert Decimal(inside) + Decimal(between) == Decimal(total)
-            assert root == f"standard deviation $\\sqrt{{{total}}}$ = {math.sqrt(float(total)):.1f}"
+            assert root == f"standard deviation $\\sqrt{{\\mathbf{{{total}}}}}$ = {math.sqrt(float(total)):.1f}"
 
 
 def test_words_that_leave_no_room_for_the_marks_are_refused() -> None:
