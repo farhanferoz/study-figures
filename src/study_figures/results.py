@@ -76,23 +76,23 @@ def table(groups: Sequence[Group], columns: Sequence[Column]) -> pd.DataFrame:
     )
 
 
-def _limits(groups: Sequence[Group], column: int) -> tuple[float, float]:
-    """The range of a column's axis: every result with its error and every right value; room beyond a result at the end and none beyond a right value."""
-    rights = [group.right[column] for group in groups]
-    ends = [entry.found[column].value + sign * (entry.found[column].error or 0.0) for group in groups for entry in group.entries for sign in (-1, 1)]
-    low, high = min(*rights, *ends), max(*rights, *ends)
-    room = BESIDE * (high - low)
-    return low - (room if min(ends) <= min(rights) else 0.0), high + (room if max(ends) >= max(rights) else 0.0)
+def _limits(groups: Sequence[Group], columns: Sequence[Column]) -> list[tuple[float, float]]:
+    """The range of each column's axis: every right value, and as far beyond them on both sides as the results of any column of the same quantity go with their errors.
 
-
-def _equal_lengths(columns: Sequence[Column], limits: Sequence[tuple[float, float]], groups: Sequence[Group]) -> list[tuple[float, float]]:
-    """The ranges with those of one quantity equally long: a shorter one grows at its upper end, or at its lower end where only the upper one is a right value."""
-    found = []
-    for c, (low, high) in enumerate(limits):
-        length = max(end - start for column, (start, end) in zip(columns, limits, strict=True) if column.quantity == columns[c].quantity)
-        rights = [group.right[c] for group in groups]
-        found.append((high - length, high) if high == max(rights) and low != min(rights) else (low, low + length))
-    return found
+    So those columns have axes of the same length, and what is right stands at the same place in each. Nothing is kept free beyond a right value that no result passes.
+    """
+    rights, beyond = [], []
+    for c in range(len(columns)):
+        found = [(entry.found[c].value, entry.found[c].error or 0.0) for group in groups for entry in group.entries]
+        low, high = min(group.right[c] for group in groups), max(group.right[c] for group in groups)
+        rights.append((low, high))
+        beyond.append((max(0.0, low - min(value - error for value, error in found)), max(0.0, max(value + error for value, error in found) - high)))
+    limits = []
+    for column, (low, high) in zip(columns, rights, strict=True):
+        below, above = (max(ends[side] for ends, other in zip(beyond, columns, strict=True) if other.quantity == column.quantity) for side in (0, 1))
+        room = BESIDE * (high - low + below + above)
+        limits.append((low - below - (room if below else 0.0), high + above + (room if above else 0.0)))
+    return limits
 
 
 def _errors_lead(groups: Sequence[Group], column: int) -> bool:
@@ -106,7 +106,7 @@ def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], c
     dots = _errors_lead(groups, column)
     for group, places in zip(groups, rows, strict=True):
         right = group.right[column]
-        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=3)
+        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3)
         for row, entry in zip(places, group.entries, strict=True):
             found = entry.found[column]
             ax.barh(row, found.value - right, left=right, height=THICK, color=entry.colour, alpha=look.result_shade, lw=0, zorder=1)
@@ -145,18 +145,18 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
     names = gap + max(ruler.width(Words(entry.name, bold=entry.bold)) for entry in entries) + gap
     numbers = [max(ruler.width(Words(entry.found[c].said, bold=entry.bold)) for entry in entries) for c in range(len(columns))]
     page = look.page_width_in
-    wide = (page - names - sum(numbers) - 2 * gap * len(columns)) / len(columns)
+    wide = (page - names - sum(numbers) - 3 * gap * len(columns) + gap) / len(columns)
     if wide <= 0:
         raise FigureError("the names and numbers leave no room for the bars: shorten the longest name, or give fewer columns.")
     head = [[Words(title, bold=True, size=look.title_size)], *([words] for words in key)]
     titled = any(column.title for column in columns)
-    top = gap / 2 + sum(ruler.line_height(words) for words in head) + 1.9 * line + (1.5 * line if titled else 0.0)
+    top = gap / 2 + sum(ruler.line_height(words) for words in head) + 1.9 * line + (1.8 * line if titled else 0.0)
     down, axis = (starts[-1] - APART) * tall, 2.6 * line
     height = top + down + axis + sum(ruler.height(words) for words in foot) + gap
     fig = plt.figure(figsize=(page, height))
     below = put(fig, head, gap / 2, look)
     put(fig, [[words] for words in foot], top + down + axis + gap / 2, look)
-    left, limits = names, _equal_lengths(columns, [_limits(groups, c) for c in range(len(columns))], groups)
+    left, limits = names, _limits(groups, columns)
     for c, (column, room) in enumerate(zip(columns, numbers, strict=True)):
         left += room + gap  # the numbers stand between the names and the bars, so that a row is read in one go
         ax = fig.add_axes((left / page, 1 - (top + down) / height, wide / page, down / height), facecolor="none")
@@ -170,14 +170,14 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
             fig.text((left - gap) / page, at, entry.found[c].said, ha="right", va="center", fontsize=look.text_size, weight=weight, color=entry.colour)
             if c == 0:
                 fig.text(gap / page, at, entry.name, ha="left", va="center", fontsize=look.text_size, weight=weight, color=entry.colour)
-        left += wide + gap
+        left += wide + 2 * gap
     for start, group in zip(starts, groups, strict=False):
         at = 1 - (top + (start + 0.6) * tall) / height
         fig.text(look.edge_in / page, at, group.name, ha="left", va="center", fontsize=look.heading_size, weight="bold", color=look.ink)
         if group.note:
             after = look.edge_in + ruler.width(Words(group.name, bold=True, size=look.heading_size)) + gap
             fig.text(after / page, at, group.note, ha="left", va="center", fontsize=look.text_size, color=look.grey)
-    handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=right)]
+    handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.grey, lw=look.exact_width, ls=DASHES, label=right)]
     if error:
         handles.append(_error(fig.axes[0], [], [], [], look, look.grey if _errors_lead(groups, 0) else None, error))
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1 - below / height), ncol=len(handles), frameon=False, fontsize=look.text_size, borderpad=0.2)

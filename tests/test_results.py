@@ -93,6 +93,8 @@ def test_columns_of_one_quantity_have_axes_of_one_length_and_others_do_not() -> 
     (low, high), (other_low, other_high) = limits(("%", "%"), (83.8, 93.2), (90.0, 95.0))
     assert high - low == pytest.approx(other_high - other_low)
     assert (high, other_high) == (90.0, 95.0)  # or end there
+    (low, high), (other_low, other_high) = limits(("%", "%"), (83.8, 97.0), (90.0, 95.0))
+    assert (90.0 - low, high - 90.0) == pytest.approx((95.0 - other_low, other_high - 95.0))  # what is right stands at the same place in both
     (low, high), (other_low, other_high) = limits(("size", "%"), (5.8, 2.6), (5.0, 1.0))
     assert other_high - other_low > (high - low) * 1.5
 
