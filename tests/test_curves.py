@@ -78,7 +78,7 @@ def test_single_rows_stand_above_the_curve_that_is_read_off_them() -> None:
     np.testing.assert_array_equal(right.get_xdata(), [1.0, 4.0, 7.0])
     assert {"95% range", "the threshold", "exact"} == {text.get_text() for text in fig.legends[0].get_texts()}
     plt.close(fig)
-    written = table(np.array([]), rows, "predicted move")
+    written = table(np.array([]), rows, "predicted\nmove")
     assert written[["curve", "predicted move", "value", "exact"]].iloc[:3].to_numpy().tolist() == [["kept", m, h, m] for m, h in zip(moves, happened, strict=True)]
     assert written[["low", "high"]].iloc[3:].to_numpy().tolist() == [[0.5, 1.5], [1.0, 3.0]]
     assert written["low"].isna().tolist() == [True] * 3 + [False] * 2

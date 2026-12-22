@@ -99,7 +99,7 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
             order = np.argsort(x)
             ax.plot(x[order], curve.exact[order], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
         if marked is not None and curve.mark is not Mark.CLOUD:
-            ax.plot([marked.at], [np.interp(marked.at, x, curve.values)], "o", ms=look.dot_size, color=curve.colour, mec=look.paper, zorder=5)
+            ax.plot([marked.at], [np.interp(marked.at, x, curve.values)], "o", ms=look.dot_size, color=curve.colour, mec=look.paper, zorder=5, clip_on=False)
     if marked is not None:
         ax.axvline(marked.at, color=look.grey, lw=1.0, ls=":", zorder=2)
     ax.spines[["top", "right"]].set_visible(False)
@@ -118,15 +118,19 @@ def _names(fig: Figure, rows: Sequence[Row], top: float, look: Look) -> None:
 
 
 def table(x: np.ndarray, rows: Sequence[Row], along: str) -> pd.DataFrame:
-    """Every plotted value, a line for each; ``along`` names the column of the places along the axis."""
-    parts = []
+    """Every plotted value, a line for each; ``along`` names the column of the places along the axis. An axis named in two lines is named in one here."""
+    parts, along = [], " ".join(along.split())
     for row in rows:
         for panel in row.panels:
             for curve in panel.curves:
                 low, high = curve.band or (np.nan, np.nan)
                 places = {along: x if curve.along is None else curve.along, "value": curve.values, "low": low, "high": high}
                 parts.append(
-                    pd.DataFrame({"quantity": row.quantity, "panel": panel.title, "curve": curve.name} | places | {"exact": np.nan if curve.exact is None else curve.exact})
+                    pd.DataFrame(
+                        {"quantity": " ".join(row.quantity.split()), "panel": " ".join(panel.title.split()), "curve": curve.name}
+                        | places
+                        | {"exact": np.nan if curve.exact is None else curve.exact}
+                    )
                 )
     return pd.concat(parts, ignore_index=True)
 

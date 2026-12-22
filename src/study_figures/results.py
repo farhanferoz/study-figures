@@ -107,7 +107,8 @@ def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], c
     dots = _errors_lead(groups, column)
     for group, places in zip(groups, rows, strict=True):
         right = group.right[column]
-        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3)
+        # not cut at the panel's edge, where it often stands
+        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3, clip_on=False)
         for row, entry in zip(places, group.entries, strict=True):
             found = entry.found[column]
             if not dots:
