@@ -7,6 +7,7 @@ Figures for research notes. A figure is **described, never placed by hand**: you
 | `architecture` | Networks side by side: layers of nodes, numbers, results, and what comes from what. The same thing is in the same row in every network |
 | `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels |
 | `parts` | How a number follows from weighted parts, in four steps beside the truth: weights and values along an input, the law inside each part, and all together (law of total variance) |
+| `results` | Results in rows, in groups: a bar with its number and its error, from the value that would be right (a perfect prediction, the true value, the share a range should hold) |
 | `checks` | Refuses words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
 | `save` | Writes the picture, a table of every plotted value and a note of how each is computed; a refused figure leaves no file |
 | `look` | Sizes, font and colours, one file (`look.yaml`); a project's own file changes only what it names |
@@ -42,10 +43,26 @@ There is no argument for a position, a size or a row. If a figure is refused, th
 
 What the outlines mean: a circle is computed by the network, a square is a number that the network does not give, a box holds words. A pale ground lies under blocks that something goes into together, a bracket under blocks that are used together.
 
+## Results
+
+```python
+from study_figures.results import Column, Entry, Found, Group, draw, table
+
+groups = [
+    Group("Little noise", (Entry("Method A", (Found(0.13, "0.13", 0.01),), look.grey), Entry("Method B", (Found(0.10, "0.10", 0.01),), look.series[3], bold=True)), right=(0.0,)),
+    Group("Much noise", (Entry("Method A", (Found(0.49, "0.49", 0.02),), look.grey), Entry("Method B", (Found(0.56, "0.56", 0.02),), look.series[3], bold=True)), right=(0.0,)),
+]
+columns = [Column("error")]
+figure = draw(groups, columns, "Method B wins where there is little noise", look, right="perfect prediction", error="one standard error")
+save(figure, Path("error.png"), "Method B is better with little noise and worse with much.", table(groups, columns), "Made-up numbers.", look)
+```
+
+The same form serves every comparison with something known, so a reader learns it once. Several columns stand side by side, each with its own axis.
+
 ## Install
 
 ```bash
-uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.1.0"
+uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.2.0"
 ```
 
 Python 3.12 or later. Tests: `pytest tests`.

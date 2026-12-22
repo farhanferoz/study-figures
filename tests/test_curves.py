@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from study_figures.checks import FigureError, check
-from study_figures.curves import Curve, Marked, Panel, Row, draw
+from study_figures.curves import Curve, Level, Marked, Panel, Row, draw
 from study_figures.look import Look
 
 LOOK = Look.load()
@@ -32,6 +32,29 @@ def test_the_panels_of_a_row_share_one_scale() -> None:
     fig = draw(X, [Row("probability", (panel("one"), panel("three times as high", 3.0)))], "a title", LOOK, "input x")
     left, right = fig.axes
     assert left.get_ylim() == right.get_ylim()
+    assert left.get_ylim()[1] > 3.0
+    plt.close(fig)
+    fig = draw(X, [Row("probability", (panel("one"), panel("three times as high", 3.0)), own_scales=True)], "a title", LOOK, "input x")
+    left, right = fig.axes
+    assert left.get_ylim()[1] < 1.2 < 3.0 < right.get_ylim()[1]
+    plt.close(fig)
+
+
+def test_curves_at_their_own_places_against_a_level() -> None:
+    few, more = np.array([0.0, 2.0, 7.0]), np.array([0.0, 3.0, 12.0])
+    bands = [(values - 0.2, values + 0.2) for values in (few / 7, -more / 12)]
+    one = Curve("up", few / 7, LOOK.series[0], band=bands[0], along=few, dotted=True)
+    other = Curve("down", -more / 12, LOOK.series[1], band=bands[1], along=more, dotted=True)
+    fig = draw(
+        np.array([]), [Row("edge", (Panel("new rows", (one, other)), Panel("training rows", (one,))))], "a title", LOOK, "predicted move at least", level=Level(0.0, "no better")
+    )
+    check(fig, LOOK)
+    for ax in fig.axes:
+        assert ax.get_xlim() == (0.0, 12.0)
+        assert [line.get_ydata()[0] for line in ax.lines if line.get_linestyle() == ":"] == [0.0]
+    drawn = [line.get_xydata() for line in fig.axes[0].lines if line.get_marker() == "o"]
+    np.testing.assert_allclose(drawn, [np.c_[few, few / 7], np.c_[more, -more / 12]])
+    assert "no better" in [text.get_text() for text in fig.legends[0].get_texts()]
     plt.close(fig)
 
 

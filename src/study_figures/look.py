@@ -55,6 +55,8 @@ class Look:
     exact_width: float
     dot_size: float
     band_shade: float
+    result_shade: float
+    result_end: float
 
     def __post_init__(self) -> None:
         """Refuses a number of drawn nodes that leaves no middle for the dots."""

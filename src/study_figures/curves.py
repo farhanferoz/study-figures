@@ -23,7 +23,10 @@ DASHES = (0, (4, 2))  # of an exact curve
 
 @dataclass(frozen=True)
 class Curve:
-    """Values along the shared input (nan: not drawn there); ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length."""
+    """Values along the shared input, or at the curve's own places ``along`` (nan: not drawn there).
+
+    ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length. ``dotted``: a dot at every value, where there are few.
+    """
 
     name: str
     values: np.ndarray
@@ -31,6 +34,8 @@ class Curve:
     exact: np.ndarray | None = None
     band: tuple[np.ndarray, np.ndarray] | None = None
     deviation: np.ndarray | None = None
+    along: np.ndarray | None = None
+    dotted: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,10 +48,11 @@ class Panel:
 
 @dataclass(frozen=True)
 class Row:
-    """Panels that share the axis across: one quantity, one scale."""
+    """Panels that share the axis across: one quantity, on one scale unless ``own_scales`` gives each panel its own."""
 
     quantity: str
     panels: tuple[Panel, ...]
+    own_scales: bool = False
 
 
 @dataclass(frozen=True)
@@ -57,12 +63,21 @@ class Marked:
     words: str
 
 
-def draw_panel(ax: Axes, x: np.ndarray, panel: Panel, marked: Marked | None, look: Look, bars_at: Sequence[float] = ()) -> None:
+@dataclass(frozen=True)
+class Level:
+    """One value marked across every panel, the one the curves are read against."""
+
+    at: float
+    words: str
+
+
+def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None, look: Look, bars_at: Sequence[float] = ()) -> None:
     """The lines, bands and dots of one panel, and at the inputs ``bars_at`` the error bars of the curves that have a deviation."""
     for curve in panel.curves:
+        x = shared if curve.along is None else curve.along
         if curve.band is not None:
             ax.fill_between(x, *curve.band, color=curve.colour, alpha=look.band_shade, lw=0, zorder=1)
-        ax.plot(x, curve.values, color=curve.colour, lw=look.curve_width, zorder=3)
+        ax.plot(x, curve.values, "o-" if curve.dotted else "-", color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3)
         if curve.deviation is not None:
             at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
             ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
@@ -88,10 +103,10 @@ def _names(fig: Figure, rows: Sequence[Row], top: float, look: Look) -> None:
 
 
 @in_its_fonts
-def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str, marked: Marked | None = None, exact: str = "exact") -> Figure:
+def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str, marked: Marked | None = None, exact: str = "exact", level: Level | None = None) -> Figure:
     """The panels under a title and the names of the curves: a row for each quantity, on one scale.
 
-    ``along``: what the shared axis is. ``exact``: what the dashed curves are.
+    ``along``: what the shared axis is. ``exact``: what the dashed curves are. ``level``: a value of the quantity marked across the panels.
 
     Raises:
         FigureError: the rows differ in their number of panels.
@@ -101,20 +116,30 @@ def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str,
     columns = len(rows[0].panels)
     line = LINE_HEIGHT / POINTS
     head = look.gap_in * 1.5 + (look.title_size + 2 * look.text_size) * line
-    fig, axes = plt.subplots(len(rows), columns, figsize=(look.page_width_in, head + len(rows) * look.panel_in), sharex=True, sharey="row", squeeze=False)
+    fig, axes = plt.subplots(len(rows), columns, figsize=(look.page_width_in, head + len(rows) * look.panel_in), sharex=True, sharey=False, squeeze=False)
     titles = {panel.title for panel in rows[0].panels}
     for row, places in zip(rows, axes, strict=True):
         for panel, ax in zip(row.panels, places, strict=True):
             draw_panel(ax, x, panel, marked, look)
             if row is rows[0] or panel.title not in titles:  # a column is named once
                 ax.set_title(panel.title, fontsize=look.heading_size, weight="bold", color=look.ink)
+            if level is not None:
+                ax.axhline(level.at, color=look.ink, lw=look.exact_width, ls=":", zorder=2)
         places[0].set_ylabel(row.quantity, fontsize=look.text_size, color=look.ink)
+        if not row.own_scales:
+            low, high = min(ax.get_ylim()[0] for ax in places), max(ax.get_ylim()[1] for ax in places)
+            for ax in places:
+                ax.set_ylim(low, high)
+                ax.tick_params(labelleft=ax is places[0])
+    every = [x, *(c.along for row in rows for panel in row.panels for c in panel.curves if c.along is not None)]
     for ax in axes[-1]:
         ax.set_xlabel(along, fontsize=look.text_size, color=look.ink)
-        ax.set_xlim(x[0], x[-1])
+        ax.set_xlim(min(np.nanmin(places) for places in every if len(places)), max(np.nanmax(places) for places in every if len(places)))
     handles = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(c.exact is not None for r in rows for p in r.panels for c in p.curves) else []
     if marked is not None:
         handles.append(Line2D([], [], color=look.grey, lw=1.0, ls=":", marker="o", ms=look.dot_size, mfc=look.grey, mec=look.paper, label=marked.words))
+    if level is not None:
+        handles.append(Line2D([], [], color=look.ink, lw=look.exact_width, ls=":", label=level.words))
     height = fig.get_figheight()
     fig.text(0.5, 1 - look.gap_in / 2 / height, title, fontsize=look.title_size, weight="bold", color=look.ink, ha="center", va="top")
     below = look.gap_in / 2 + look.title_size * line
