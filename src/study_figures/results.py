@@ -40,13 +40,12 @@ class Found:
 
 @dataclass(frozen=True)
 class Entry:
-    """What one method gave, a result for each column. ``outline``: a variant of the method, in the same colour with an empty bar."""
+    """What one method gave, a result for each column."""
 
     name: str
     found: tuple[Found, ...]
     colour: str
     bold: bool = False
-    outline: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,43 +95,32 @@ def _equal_lengths(columns: Sequence[Column], limits: Sequence[tuple[float, floa
     return found
 
 
+def _errors_lead(groups: Sequence[Group], column: int) -> bool:
+    """Whether every error bar of a column is longer than its longest bar: the values are then dots, since a bar of nearly no length marks no place."""
+    results = [(entry.found[column], group.right[column]) for group in groups for entry in group.entries]
+    return min(found.error or 0.0 for found, _ in results) > max(abs(found.value - right) for found, right in results)
+
+
 def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], column: int, limits: tuple[float, float], look: Look) -> None:
-    """The results of one column, each a bar from what is right to its value, each group in its ``rows``."""
+    """The results of one column, each a bar from what is right to its value with its error, each group in its ``rows``."""
+    dots = _errors_lead(groups, column)
     for group, places in zip(groups, rows, strict=True):
         right = group.right[column]
+        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=3)
         for row, entry in zip(places, group.entries, strict=True):
             found = entry.found[column]
-            _bar(ax, found.value, right, row, entry, look)
+            ax.barh(row, found.value - right, left=right, height=THICK, color=entry.colour, alpha=look.result_shade, lw=0, zorder=1)
             if found.error is not None:
-                _error(ax, [found.value], [row], [found.error], look)
-        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=3)
+                _error(ax, [found.value], [row], [found.error], look, entry.colour if dots else None)
     ax.set(xlim=limits, ylim=(rows[-1][-1] + 0.5, -0.5), yticks=[])
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(labelsize=look.text_size, colors=look.ink)
 
 
-def _bar(ax: Axes, value: float, right: float, row: float, entry: Entry, look: Look) -> None:
-    """The bar from what is right to the value, filled or an outline, and at the value a line in the full colour: a short error does not hide it, as it would a dot."""
-    outline: dict[str, Any] = {"facecolor": look.paper, "edgecolor": entry.colour, "lw": look.arrow_width}
-    filled: dict[str, Any] = {"color": entry.colour, "alpha": look.result_shade, "lw": 0}
-    ax.barh(row, value - right, left=right, height=THICK, zorder=1, **(outline if entry.outline else filled))
-    ax.plot([value, value], [row - THICK / 2, row + THICK / 2], color=entry.colour, lw=look.result_end, solid_capstyle="butt", zorder=4)
-
-
-def _error(ax: Axes, values: list[float], rows: list[float], errors: list[float], look: Look, label: str = "") -> ErrorbarContainer:
-    """Error bars in ink, lower than the bars they lie on."""
-    return ax.errorbar(
-        values,
-        rows,
-        xerr=errors,
-        fmt="none",
-        ecolor=look.ink,
-        elinewidth=look.arrow_width,
-        capsize=look.text_size * ROW * THICK / 4,
-        capthick=look.arrow_width,
-        zorder=5,
-        label=label,
-    )
+def _error(ax: Axes, values: list[float], rows: list[float], errors: list[float], look: Look, dot: str | None, label: str = "") -> ErrorbarContainer:
+    """Error bars in ink, around a dot of the colour ``dot`` if there is one."""
+    mark: dict[str, Any] = {"fmt": "none"} if dot is None else {"fmt": "o", "ms": look.dot_size, "color": dot}
+    return ax.errorbar(values, rows, xerr=errors, ecolor=look.ink, elinewidth=look.arrow_width, capsize=look.dot_size / 2, capthick=look.arrow_width, zorder=5, label=label, **mark)
 
 
 @in_its_fonts
@@ -191,6 +179,6 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
             fig.text(after / page, at, group.note, ha="left", va="center", fontsize=look.text_size, color=look.grey)
     handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=right)]
     if error:
-        handles.append(_error(fig.axes[0], [], [], [], look, error))
+        handles.append(_error(fig.axes[0], [], [], [], look, look.grey if _errors_lead(groups, 0) else None, error))
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1 - below / height), ncol=len(handles), frameon=False, fontsize=look.text_size, borderpad=0.2)
     return fig

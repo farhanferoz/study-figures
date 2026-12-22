@@ -42,5 +42,4 @@ exact_width: 1.4        # points, dashed, in ink
 dot_size: 7.0           # points, at the marked input
 band_shade: 0.18        # opacity of a band
 # Results in rows (results.py)
-result_shade: 0.35      # opacity of a result's bar; its end line has the full colour
-result_end: 4.2         # points, that end line: wider than an error bar's lines, so it is seen under them and on the dashed line
+result_shade: 0.6       # opacity of a result's bar: an error bar in ink still shows on it

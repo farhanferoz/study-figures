@@ -3,6 +3,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from matplotlib.container import ErrorbarContainer
 
 from study_figures.checks import FigureError, check
 from study_figures.look import Look
@@ -13,7 +14,7 @@ ONE = {"right": "perfect", "error": "one standard error"}
 
 
 def group(name: str, values: tuple[float, ...], right: float = 0.0, error: float | None = 0.02) -> Group:
-    entries = tuple(Entry(f"method {i + 1}", (Found(v, f"{v:.2f}", error),), LOOK.series[i], bold=i == 0, outline=i == 1) for i, v in enumerate(values))
+    entries = tuple(Entry(f"method {i + 1}", (Found(v, f"{v:.2f}", error),), LOOK.series[i], bold=i == 0) for i, v in enumerate(values))
     return Group(name, entries, (right,), "a note")
 
 
@@ -26,8 +27,13 @@ def test_each_result_stands_at_its_value_joined_to_the_right_one_of_its_group() 
     assert bars == [
         pytest.approx(found) for found in [(0, 0.10, 1), (0, 0.20, 2), (0.5, 0.70, 4.5), (0.5, 0.60, 5.5), (0.5, 0.65, 6.5)]
     ]  # the names of the groups stand at 0 and 3.5
-    ends = [(line.get_xdata()[0], np.mean(line.get_ydata())) for line in ax.lines if line.get_color() in LOOK.series]
-    assert ends == [pytest.approx((end, row)) for _, end, row in bars]
+    errors = [
+        (*np.asarray(bar[2][0].get_segments()[0])[:, 0], bar[2][0].get_segments()[0][0][1])
+        for bar in ax.containers
+        if isinstance(bar, ErrorbarContainer) and bar[2][0].get_segments()
+    ]
+    assert errors == [pytest.approx((end - 0.02, end + 0.02, row)) for _, end, row in bars]
+    assert not [line for line in ax.lines if line.get_marker() == "o"]
     heights = {t.get_text(): t.get_position()[1] for t in fig.texts}
     assert heights["method 3"] == heights["0.65"]
     assert list(table(groups, [Column("error")])["value"]) == [0.10, 0.20, 0.70, 0.60, 0.65]
@@ -89,3 +95,11 @@ def test_columns_of_one_quantity_have_axes_of_one_length_and_others_do_not() -> 
     assert (high, other_high) == (90.0, 95.0)  # or end there
     (low, high), (other_low, other_high) = limits(("size", "%"), (5.8, 2.6), (5.0, 1.0))
     assert other_high - other_low > (high - low) * 1.5
+
+
+def test_a_value_is_a_dot_where_its_error_bar_is_longer_than_any_bar() -> None:
+    fig = draw([group("near", (18.1, 17.7), right=18.0, error=4.8)], [Column("y")], "a title", LOOK, **ONE)
+    check(fig, LOOK)
+    dots = [tuple(line.get_xydata()[0]) for line in fig.axes[0].lines if line.get_marker() == "o" and len(line.get_xdata())]
+    assert dots == [pytest.approx((18.1, 1)), pytest.approx((17.7, 2))]
+    plt.close(fig)
