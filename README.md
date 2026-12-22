@@ -6,7 +6,7 @@ Figures for research notes. A figure is **described, never placed by hand**: you
 |---|---|
 | `architecture` | Networks side by side: layers of nodes, numbers, results, and what comes from what. The same thing is in the same row in every network |
 | `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels |
-| `parts` | Numbers made of weighted parts, side by side: each part with its standard deviation, the whole, and its variance inside and between the parts (law of total variance) |
+| `parts` | How a number follows from weighted parts, in four steps beside the truth: weights and values along an input, the law inside each part, and all together (law of total variance) |
 | `checks` | Refuses words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
 | `save` | Writes the picture, a table of every plotted value and a note of how each is computed; a refused figure leaves no file |
 | `look` | Sizes, font and colours, one file (`look.yaml`); a project's own file changes only what it names |

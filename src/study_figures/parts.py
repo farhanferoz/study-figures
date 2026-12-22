@@ -1,5 +1,6 @@
-"""Numbers made of weighted parts, each part with its own spread: the parts, the whole, and where the whole's variance comes from; the truth can be one of them.
+"""How a number follows from weighted parts, in four steps, side by side for several ways to get it and each beside the truth.
 
+The weight of each part along an input; its value there with its standard deviation; at one input, the law of the number inside each part; all parts together.
 The whole follows from the parts by the law of total variance; it is calculated here and never given.
 """
 
@@ -7,49 +8,45 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.patches import Rectangle
 
 from study_figures.checks import FigureError
+from study_figures.curves import DASHES, Marked, Panel, draw_panel
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Words
 from study_figures.words import LINE_HEIGHT, POINTS, Ruler, put
 
-ROW = 1.9  # of the text size, the height of a row
-BAR = 1.0  # height of a variance's bar, in rows
-SWATCH = 1.5  # of the text size, from the start of a square of colour to its words
-AIR = 0.06  # of the scale, kept free at both ends of the marks
-LEAST_MARKS_IN = 1.5  # inches for the marks, at least
+ROW = 1.75  # of the text size, the height of a row
+OVER = 1.62  # of the highest density, the height of its panel: the numbers of each part stand above its curve
+TAIL = 0.01  # of the highest density: where every law stays below it, the tails are not drawn
 MOST_PLACES = 4  # decimals of a variance, at most
 
 
 @dataclass(frozen=True)
 class Part:
-    """A value with its standard deviation; ``weight``: its share of the whole."""
+    """A value with its standard deviation; ``weight``: its share of the whole; ``law``: places along the value (first row) and the density there, of area one."""
 
     name: str
     value: float
     deviation: float
     weight: float
     colour: str
+    law: np.ndarray = field(repr=False)
 
 
 @dataclass(frozen=True)
 class Whole:
-    """The parts of one number; the weights are taken as shares of their sum.
-
-    ``source``: lines that say where its numbers come from. ``result``: what the whole is called.
-    """
+    """The parts of one number; the weights are taken as shares of their sum. ``of_values``, ``of_laws``: lines that say where the values and the laws of its parts come from."""
 
     title: str
     parts: tuple[Part, ...]
-    source: tuple[str, ...] = ()
-    result: str = "together"
+    of_values: tuple[str, ...] = ()
+    of_laws: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Refuses weights and deviations that make no whole.
@@ -89,24 +86,31 @@ class Whole:
 
 
 @dataclass(frozen=True)
+class Along:
+    """The parts along an input, a panel for each whole: their weights, and their values with error bars at ``bars_at``; ``marked``: the input the rest of the figure is read at."""
+
+    x: np.ndarray
+    weights: tuple[Panel, ...]
+    values: tuple[Panel, ...]
+    axis: str
+    marked: Marked
+    bars_at: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class Wording:
-    """What the figure calls things: the axis, the parts, the lines over each column, and the two pieces of the variance."""
+    """What the figure calls things. ``steps``: a line over each of the four steps; ``weight``: the symbol; ``weights``, ``values``: the upright axes of the first two steps."""
 
     quantity: str
+    steps: tuple[str, str, str, str]
     parts: str = "parts:"
-    weight: tuple[str, ...] = ("weight",)
-    value: tuple[str, ...] = ("dot: value", "bar: standard deviation")
-    number: tuple[str, ...] = ()
-    variance: tuple[str, ...] = ("variance",)
+    key: tuple[str, ...] = ("dashed and grey: the truth",)
+    weight: str = "p"
+    weights: str = "weight"
+    values: str = "value"
+    whole: str = "together"
     inside: str = "inside"
     between: str = "between"
-    deviation: str = "standard deviation"
-
-    @property
-    def heads(self) -> dict[str, list[Words]]:
-        """The lines over each column that has any; those of the variance end with its two pieces."""
-        lines = {"label": self.weight, "marks": self.value, "number": self.number, "variance": (*self.variance, self.inside, self.between)}
-        return {column: [Words(line) for line in of_it] for column, of_it in lines.items()}
 
 
 def _places(wholes: Sequence[Whole]) -> int:
@@ -119,149 +123,122 @@ def _places(wholes: Sequence[Whole]) -> int:
     return next((places for places in range(MOST_PLACES) if all(adds_up(whole, places) for whole in wholes)), MOST_PLACES)
 
 
-@dataclass(frozen=True)
-class _Block:
-    """The words of one whole, column by column; its rows are the parts, then the whole."""
+@dataclass
+class _Page:
+    """Places axes and words on a page, in inches from its upper left corner."""
 
-    whole: Whole
+    fig: Figure
     look: Look
-    places: int
-    deviation: str
+    ruler: Ruler
 
-    @property
-    def about(self) -> list[Words]:
-        return [Words(self.whole.title, bold=True, size=self.look.heading_size), *(Words(line, self.look.grey) for line in self.whole.source)]
+    def axes(self, left: float, top: float, across: float, down: float) -> Axes:
+        page, height = self.fig.get_size_inches()
+        ax = self.fig.add_axes((left / page, 1 - (top + down) / height, across / page, down / height), facecolor="none")
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(labelsize=self.look.text_size, colors=self.look.ink)
+        return ax
 
-    @property
-    def labels(self) -> list[Words]:
-        shares = [Words(f"{share:.3f}", part.colour) for share, part in zip(self.whole.shares, self.whole.parts, strict=True)]
-        return [*shares, Words(self.whole.result, bold=True)]
-
-    @property
-    def marks(self) -> list[tuple[float, float, str]]:
-        return [*((p.value, p.deviation, p.colour) for p in self.whole.parts), (self.whole.value, self.whole.deviation, self.look.ink)]
-
-    @property
-    def numbers(self) -> list[Words]:
-        return [Words(f"{value:.1f} ± {deviation:.1f}", colour, bold=row == len(self.whole.parts)) for row, (value, deviation, colour) in enumerate(self.marks)]
-
-    @property
-    def law(self) -> tuple[Words, Words]:
-        """The sum of the two pieces, and its root."""
-        inside, between, total = (f"{v:.{self.places}f}" for v in (self.whole.inside, self.whole.between, self.whole.inside + self.whole.between))
-        return Words(f"{inside} + {between} = {total}"), Words(f"{self.deviation} $\\sqrt{{\\mathbf{{{total}}}}}$ = {self.whole.deviation:.1f}", bold=True)
+    def write(self, words: Words, x: float, y: float, ha: str = "left") -> None:
+        page, height = self.fig.get_size_inches()
+        weight = "bold" if words.bold else "normal"
+        self.fig.text(x / page, 1 - y / height, words.text, ha=ha, va="center", color=words.colour or self.look.ink, weight=weight, fontsize=self.ruler.size(words))
 
 
-def _marks(ax: Axes, block: _Block, look: Look) -> None:
-    """Every part with its standard deviation, the level of the whole through them, and the whole."""
-    ax.plot([block.whole.value] * 2, [-0.5, len(block.whole.parts)], color=look.ink, lw=look.arrow_width, ls=":", zorder=1)
-    for row, (value, deviation, colour) in enumerate(block.marks):
-        ax.errorbar([value], [row], xerr=[deviation], fmt="o", ms=look.dot_size, color=colour, lw=look.curve_width, capsize=look.dot_size / 2, capthick=look.curve_width)
+def _said(ax: Axes, x: float, y: float, words: str, colour: str, look: Look, ha: str = "left", bold: bool = False) -> None:
+    """Words at a value and a row."""
+    ax.text(x, y, words, ha=ha, va="center", color=colour, fontsize=look.text_size, weight="bold" if bold else "normal")
 
 
-def _variance(ax: Axes, block: _Block, faces: tuple[str, str], look: Look) -> None:
-    """The variance as a bar of its two pieces, their sum over it and the root in the row of the whole."""
-    whole, last = block.whole, len(block.whole.parts)
-    for size, start, face in zip((whole.inside, whole.between), (0.0, whole.inside), faces, strict=True):
-        ax.barh(max(last / 2, 1.0), size, left=start, height=BAR, color=face)
-    for row, words in zip((0, last), block.law, strict=True):
-        ax.text(0, row, words.text, ha="left", va="center", color=look.ink, fontsize=look.text_size, weight="bold" if words.bold else "normal")
+def _laws(ax: Axes, whole: Whole, true: np.ndarray, high: float, wording: Wording, look: Look) -> None:
+    """The law of each part, its area the weight, with its numbers above it, and over them the true law of the number."""
+    left, right = ax.get_xlim()
+    for part, share in zip(whole.parts, whole.shares, strict=True):
+        ax.fill_between(part.law[0], share * part.law[1], color=part.colour, alpha=look.band_shade, lw=0, zorder=1)
+        ax.plot(part.law[0], share * part.law[1], color=part.colour, lw=look.curve_width, zorder=3)
+        middle = (max(part.law[0][0], left) + min(part.law[0][-1], right)) / 2
+        for height, words in ((0.9, f"${wording.weight}$ = {share:.3f}"), (0.74, f"{part.value:.1f} ± {part.deviation:.1f}")):
+            _said(ax, middle, height * OVER * high, words, part.colour, look, "center")
+    ax.plot(*true, color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
+    ax.set(ylim=(0, OVER * high), yticks=[])
 
 
-def _columns(blocks: Sequence[_Block], heads: dict[str, list[Words]], look: Look) -> tuple[dict[str, float], dict[str, float]]:
-    """Where each column starts and how wide it is, in inches: as wide as its widest words; the marks take what is left of the page.
-
-    Raises:
-        FigureError: the words leave no room for the marks.
-    """
-    ruler = Ruler(look)
-    held = {
-        "about": [words for block in blocks for words in block.about],
-        "label": [words for block in blocks for words in block.labels],
-        "marks": [],
-        "number": [words for block in blocks for words in block.numbers],
-        "variance": [words for block in blocks for words in block.law],
-    }
-    wide = {column: ruler.area([*words, *([] if column in ("marks", "variance") else heads.get(column, []))])[0] for column, words in held.items()}
-    wide["variance"] = max(wide["variance"], ruler.area(heads["variance"])[0] + SWATCH * look.text_size / POINTS)
-    needed, free = max(LEAST_MARKS_IN, ruler.area(heads["marks"])[0]), look.page_width_in - 2 * look.gap_in - sum(wide.values()) - look.gap_in * (len(wide) - 1)
-    if free < needed:
-        raise FigureError(f"the words of the columns leave {free:.1f} inches for the marks, which need {needed:.1f}: shorten {max(wide, key=lambda column: wide[column])!r}.")
-    wide["marks"] = free
-    starts = look.gap_in + np.cumsum([0.0, *(width + look.gap_in for width in wide.values())])
-    return dict(zip(wide, map(float, starts[:-1]), strict=True)), wide
+def _together(ax: Axes, whole: Whole, true: Whole, places: int, wording: Wording, look: Look) -> None:
+    """The whole and the truth: value and standard deviation as a dot with its bar, in numbers, and the variance as the sum it is."""
+    (left, right), rows = ax.get_xlim(), ((wording.whole, whole, look.ink), (true.title.lower(), true, look.grey))
+    for row, (name, one, colour) in enumerate(rows):
+        ax.errorbar([one.value], [row], xerr=[one.deviation], fmt="o", ms=look.dot_size, color=colour, lw=look.curve_width, capsize=look.dot_size / 2, capthick=look.curve_width)
+        _said(ax, left, row, name, colour, look, bold=row == 0)
+        _said(ax, right, row, f"{one.value:.1f} ± {one.deviation:.1f}", colour, look, "right", bold=row == 0)
+        inside, between, total = (f"{v:.{places}f}" for v in (one.inside, one.between, one.inside + one.between))
+        sums = f"{inside} {wording.inside} + {between} {wording.between} = {total},  $\\sqrt{{{total}}}$ = {one.deviation:.1f}"
+        _said(ax, left, row + len(rows), sums, colour, look)
+    ax.set(ylim=(2 * len(rows) - 0.5, -0.5))
+    ax.axis("off")
 
 
 @in_its_fonts
-def draw(wholes: Sequence[Whole], title: str, look: Look, wording: Wording, foot: Sequence[Words] = ()) -> Figure:
-    """The wholes under each other on one scale: a row for each part and one for the whole, their numbers in columns, and beside them the variance.
+def draw(wholes: Sequence[Whole], true: Whole, law: np.ndarray, along: Along, title: str, look: Look, wording: Wording, foot: Sequence[Words] = ()) -> Figure:
+    """The wholes side by side, in four steps under each other, each beside the truth.
 
-    The parts are named once, in their colours, under the title. ``foot``: lines under everything.
+    ``true``: the truth in the same parts; ``law``: its law as a whole (places and density). The parts are named once, in their colours, under the title.
 
     Raises:
-        FigureError: the words of the columns leave no room for the marks.
+        FigureError: ``along`` has not one panel of weights and one of values for each whole.
     """
-    places, faces = _places(wholes), (look.grey, look.line)
-    blocks, ruler, heads = [_Block(whole, look, places, wording.deviation) for whole in wholes], Ruler(look), wording.heads
-    left, wide = _columns(blocks, heads, look)
+    if not len(along.weights) == len(along.values) == len(wholes):
+        raise FigureError(f"every whole needs its panels along the input: {len(wholes)} wholes, {len(along.weights)} panels of weights, {len(along.values)} of values.")
+    ruler, line, row = Ruler(look), LINE_HEIGHT * look.text_size / POINTS, ROW * look.text_size / POINTS
     named = {part.name: part.colour for whole in wholes for part in whole.parts}
-    head = [[Words(title, bold=True, size=look.title_size)], [Words(wording.parts), *(Words(name, colour, bold=True) for name, colour in named.items())]]
+    head = [
+        [Words(title, bold=True, size=look.title_size)],
+        [Words(wording.parts), *(Words(name, colour, bold=True) for name, colour in named.items())],
+        *([Words(words, look.grey)] for words in wording.key),
+    ]
     below = [[words] for words in foot]
-    line, row = LINE_HEIGHT * look.text_size / POINTS, ROW * look.text_size / POINTS
-    lines = max(len(words) for words in heads.values())
-    first = look.gap_in + sum(ruler.line_height(words) for words in head) + look.gap_in + lines * line + look.gap_in / 2
-    tall = [(len(whole.parts) + 1) * row for whole in wholes]
-    tops = first + np.cumsum([0.0, *(high + look.gap_in for high in tall)])
-    end = tops[-1] - look.gap_in + 2.5 * line  # the numbers and the name of the axis
-    page, height = look.page_width_in, end + look.gap_in + sum(ruler.line_height(words) for words in below) + look.gap_in
-    fig = plt.figure(figsize=(page, height))
-
-    def write(words: Words, x: float, y: float, ha: str = "left") -> None:
-        weight = "bold" if words.bold else "normal"
-        fig.text(x / page, 1 - y / height, words.text, ha=ha, va="center", color=words.colour or look.ink, weight=weight, fontsize=ruler.size(words))
-
-    put(fig, head, look.gap_in, look)
-    put(fig, below, end + look.gap_in, look)
-
-    def fill(x: float, y: float, across: float, down: float, colour: str) -> None:
-        fig.add_artist(Rectangle((x / page, 1 - (y + down) / height), across / page, down / height, color=colour, lw=0, transform=fig.transFigure, zorder=-1))
-
-    square = look.text_size / POINTS
-    for column, over in heads.items():
-        for up, words in enumerate(reversed(over)):
-            y = first - look.gap_in / 2 - (up + 0.5) * line
-            if column == "number":  # it ends where its numbers end
-                write(words, left[column] + wide[column], y, "right")
-            elif column != "variance":
-                write(words, left[column] + wide[column] / 2, y, "center")
-            elif up < len(faces):  # one of the two pieces, with its colour
-                fill(left[column], y - square / 2, square, square, faces[len(faces) - 1 - up])
-                write(words, left[column] + SWATCH * square, y)
-            else:
-                write(words, left[column], y)
-    ends = np.array([(value - deviation, value + deviation) for block in blocks for value, deviation, _ in block.marks])
-    low, high = ends.min(), ends.max()
-    for block, top, tall_in in zip(blocks, tops[:-1], tall, strict=True):
-        parts = len(block.whole.parts)
-        fill(left["label"] - look.pad_in, top, left["number"] + wide["number"] - left["label"] + 2 * look.pad_in, parts * row, look.ground)
-        y = top + row / 2
-        for words in block.about:
-            write(words, left["about"], y)
-            y += line
-        for i, (label, number) in enumerate(zip(block.labels, block.numbers, strict=True)):
-            write(label, left["label"] + wide["label"], top + (i + 0.5) * row, "right")
-            write(number, left["number"] + wide["number"], top + (i + 0.5) * row, "right")
-        for name, limits in (("marks", (low - AIR * (high - low), high + AIR * (high - low))), ("variance", (0.0, max(w.inside + w.between for w in wholes)))):
-            ax = fig.add_axes((left[name] / page, 1 - (top + tall_in) / height, wide[name] / page, tall_in / height), facecolor="none")
-            ax.set(xlim=limits, ylim=(parts + 0.5, -0.5), yticks=[])
-            ax.spines[["left", "top", "right"]].set_visible(False)
-            if name == "variance":
-                ax.axis("off")
-                _variance(ax, block, faces, look)
-                continue
-            _marks(ax, block, look)
-            ax.spines["bottom"].set_visible(block is blocks[-1])
-            ax.tick_params(axis="x", bottom=block is blocks[-1], labelbottom=block is blocks[-1], labelsize=look.text_size, colors=look.ink)
-            if block is blocks[-1]:
-                ax.set_xlabel(wording.quantity, fontsize=look.text_size, color=look.ink)
+    # what stands under each other, in inches: a step is its line, the words under it, its panel and the axis under that
+    panel, axis, gap, over = look.panel_in * 0.6, 2.6 * line, look.gap_in, 1.25 * line
+    under = {"two": max(len(whole.of_values) for whole in wholes) * line, "three": max(len(whole.of_laws) for whole in wholes) * line}
+    sizes = {"names": 1.2 * line, "one": over + panel + axis, "two": over + under["two"] + panel + axis, "three": over + under["three"] + panel + axis, "four": over + 4 * row}
+    tops, y = {}, gap + sum(ruler.line_height(words) for words in head) + gap / 2
+    for name, tall in sizes.items():
+        tops[name] = y
+        y += tall + gap
+    page = look.page_width_in
+    fig = plt.figure(figsize=(page, y + sum(ruler.line_height(words) for words in below) + gap / 2))
+    put(fig, head, gap, look)
+    put(fig, below, y, look)
+    on, side = _Page(fig, look, ruler), 4 * line  # the side holds the numbers and the name of an upright axis
+    wide = (page - side - gap - 2 * gap * (len(wholes) - 1)) / len(wholes)
+    for name, words in zip(("one", "two", "three", "four"), wording.steps, strict=True):
+        on.write(Words(words, bold=True), gap, tops[name] + line / 2)
+    weighted = [np.stack([part.law[0], share * part.law[1]]) for whole in wholes for share, part in zip(whole.shares, whole.parts, strict=True)]
+    high = max(float(found[1].max()) for found in (law, *weighted))
+    seen = np.concatenate([found[0][found[1] >= TAIL * high] for found in (law, *weighted)])
+    ends = float(seen.min()), float(seen.max())
+    spread = np.concatenate([c.values + sign * (0.0 if c.deviation is None else c.deviation) for p in along.values for c in p.curves for sign in (-1, 1)])
+    places = _places([*wholes, true])
+    for i, whole in enumerate(wholes):
+        left = side + i * (wide + 2 * gap)
+        on.write(Words(whole.title, bold=True, size=look.heading_size), left + wide / 2, tops["names"] + line / 2, "center")
+        for name, lines in (("two", whole.of_values), ("three", whole.of_laws)):
+            for down, words in enumerate(lines):
+                on.write(Words(words, look.grey), left + wide / 2, tops[name] + over + (down + 0.5) * line, "center")
+        first, second = on.axes(left, tops["one"] + over, wide, panel), on.axes(left, tops["two"] + over + under["two"], wide, panel)
+        draw_panel(first, along.x, along.weights[i], along.marked, look)
+        draw_panel(second, along.x, along.values[i], along.marked, look, along.bars_at)
+        first.set_ylim(0, 1.02)
+        second.set_ylim(np.nanmin(spread), np.nanmax(spread))
+        for ax, name in ((first, wording.weights), (second, wording.values)):
+            ax.set_xlim(along.x[0], along.x[-1])
+            ax.set_xlabel(along.axis, fontsize=look.text_size, color=look.ink)
+            ax.set_ylabel(name if i == 0 else "", fontsize=look.text_size, color=look.ink)
+            ax.tick_params(labelleft=i == 0)
+        third = on.axes(left, tops["three"] + over + under["three"], wide, panel)
+        third.set_xlim(*ends)
+        _laws(third, whole, law, high, wording, look)
+        third.set_xlabel(f"{wording.quantity} at {along.marked.words}", fontsize=look.text_size, color=look.ink)
+        third.set_ylabel("density" if i == 0 else "", fontsize=look.text_size, color=look.ink)
+        fourth = on.axes(left, tops["four"] + over, wide, 4 * row)
+        fourth.set_xlim(*ends)
+        _together(fourth, whole, true, places, wording, look)
     return fig

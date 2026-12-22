@@ -23,13 +23,14 @@ DASHES = (0, (4, 2))  # of an exact curve
 
 @dataclass(frozen=True)
 class Curve:
-    """Values along the shared input (nan: not drawn there); ``exact`` and the ends of ``band`` have the same length."""
+    """Values along the shared input (nan: not drawn there); ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length."""
 
     name: str
     values: np.ndarray
     colour: str
     exact: np.ndarray | None = None
     band: tuple[np.ndarray, np.ndarray] | None = None
+    deviation: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -56,12 +57,15 @@ class Marked:
     words: str
 
 
-def _panel(ax: Axes, x: np.ndarray, panel: Panel, marked: Marked | None, look: Look) -> None:
-    """The lines, bands and dots of one panel."""
+def draw_panel(ax: Axes, x: np.ndarray, panel: Panel, marked: Marked | None, look: Look, bars_at: Sequence[float] = ()) -> None:
+    """The lines, bands and dots of one panel, and at the inputs ``bars_at`` the error bars of the curves that have a deviation."""
     for curve in panel.curves:
         if curve.band is not None:
             ax.fill_between(x, *curve.band, color=curve.colour, alpha=look.band_shade, lw=0, zorder=1)
         ax.plot(x, curve.values, color=curve.colour, lw=look.curve_width, zorder=3)
+        if curve.deviation is not None:
+            at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
+            ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
         if curve.exact is not None:
             ax.plot(x, curve.exact, color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
         if marked is not None:
@@ -101,7 +105,7 @@ def draw(x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str,
     titles = {panel.title for panel in rows[0].panels}
     for row, places in zip(rows, axes, strict=True):
         for panel, ax in zip(row.panels, places, strict=True):
-            _panel(ax, x, panel, marked, look)
+            draw_panel(ax, x, panel, marked, look)
             if row is rows[0] or panel.title not in titles:  # a column is named once
                 ax.set_title(panel.title, fontsize=look.heading_size, weight="bold", color=look.ink)
         places[0].set_ylabel(row.quantity, fontsize=look.text_size, color=look.ink)
