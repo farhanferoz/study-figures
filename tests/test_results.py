@@ -126,6 +126,26 @@ def test_one_figure_has_dots_or_bars_not_both() -> None:
     plt.close(fig)
 
 
+def test_a_missing_result_is_said_and_moves_nothing_else() -> None:
+    full, gap = Found(0.4, "0.40 ± 0.02", 0.02), Found(0.2, "0.20")
+    fig = draw(
+        [Group("one", (Entry("a", (full, None), LOOK.series[0]), Entry("b", (gap, gap), LOOK.series[1])), (0.0, 0.0))],
+        [Column("y", "low"), Column("y", "high")],
+        "a title",
+        LOOK,
+        **ONE,
+    )
+    check(fig, LOOK)
+    assert [len(ax.patches) for ax in fig.axes] == [2, 1]
+    places = {t.get_text(): t.get_position()[1] for t in fig.texts}
+    assert places["not run"] == places["a"]
+    groups = [Group("one", (Entry("a", (full, None), "k"),), (0.0, 0.0))]
+    assert list(table(groups, [Column("y"), Column("z")])["value"]) == [0.4]
+    with pytest.raises(FigureError, match="no method has a result"):
+        draw(groups, [Column("y", "low"), Column("y", "high")], "a title", LOOK, **ONE)
+    plt.close(fig)
+
+
 @pytest.mark.parametrize(("value", "error"), [(np.nan, 0.1), (np.inf, None), (1.0, np.nan), (1.0, -0.1)])
 def test_a_result_that_would_leave_its_row_empty_is_refused(value: float, error: float | None) -> None:
     with pytest.raises(FigureError, match="give finite numbers"):
