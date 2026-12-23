@@ -115,7 +115,7 @@ def test_what_a_reader_would_trip_over_is_refused(change, named: str) -> None:
 
 def test_networks_wider_than_the_page_are_refused_by_name() -> None:
     with pytest.raises(FigureError, match=r"wider than the page together \('branches' \d"):
-        draw([branches()] * 3, "three", LOOK)
+        draw([branches()] * 4, "four", LOOK)
 
 
 def test_a_drawn_network_shows_every_number_and_a_short_layer_as_dots() -> None:

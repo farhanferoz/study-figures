@@ -15,7 +15,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-from study_figures.checks import FigureError
+from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.curves import DASHES, Marked, Panel, draw_panel
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Words
@@ -183,8 +183,9 @@ def draw(wholes: Sequence[Whole], true: Whole, law: np.ndarray, along: Along, ti
     ``true``: the truth in the same parts; ``law``: its law as a whole (places and density). The parts are named once, in their colours, under the title.
 
     Raises:
-        FigureError: ``along`` has not one panel of weights and one of values for each whole.
+        FigureError: ``along`` has not one panel of weights and one of values for each whole, or the foot is too long to be read.
     """
+    refuse_long_foot(foot, look)
     if not len(along.weights) == len(along.values) == len(wholes):
         raise FigureError(f"every whole needs its panels along the input: {len(wholes)} wholes, {len(along.weights)} panels of weights, {len(along.values)} of values.")
     ruler, line, row = Ruler(look), LINE_HEIGHT * look.text_size / POINTS, ROW * look.text_size / POINTS

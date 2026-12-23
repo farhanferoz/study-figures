@@ -1,13 +1,18 @@
 """Curves along one input, in panels side by side: each with the exact curve behind it, a band if it has one, and one input marked through all panels.
 
-The caller gives values and names, never a place. The names stand once, in their colours, in a line under the title.
+Two numbers for the same thing (stated and real coverage, the errors of two methods) stand against the diagonal, where both are equal.
+
+The difference of two curves can be the thing a figure is about (what one error is lower than another): it is drawn at each place, and the two curves are named where they run.
+
+The caller gives values and names, never a place. All other names stand once, in their colours, in a line under the title.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -17,9 +22,10 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-from study_figures.checks import FigureError
+from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.look import Look, in_its_fonts
-from study_figures.words import LINE_HEIGHT, POINTS
+from study_figures.network import Words
+from study_figures.words import LINE_HEIGHT, POINTS, Ruler, put
 
 DASHES = (0, (4, 2))  # of an exact curve
 
@@ -29,14 +35,20 @@ class Mark(StrEnum):
 
     LINE = "line"
     DOTTED_LINE = "dotted line"  # with a dot at every value, where there are few
+    DOTS = "dots"  # a dot for each value and no line, where there are few: one a data set
     CLOUD = "cloud"  # a small dot for each value and no line: single rows, in no order
+    RANGE = "range"  # its band alone, one for several curves; the words for the bands name it
+
+
+HAS_DOTS = (Mark.DOTTED_LINE, Mark.DOTS)
 
 
 @dataclass(frozen=True)
 class Curve:
     """Values along the shared input, or at the curve's own places ``along`` (nan: not drawn there).
 
-    ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length.
+    ``exact``, the ends of ``band`` and ``deviation``, the half length of its error bars, have the same length. ``part``: what its mark stands for, where one name has
+    several curves in a panel (the quiet and the noisy rows of one method); said once under the title.
 
     Raises:
         FigureError: one of them has another length than the values.
@@ -50,6 +62,7 @@ class Curve:
     deviation: np.ndarray | None = None
     along: np.ndarray | None = None
     mark: Mark = Mark.LINE
+    part: str = ""
 
     def __post_init__(self) -> None:
         """Refuses parts of different lengths."""
@@ -60,11 +73,58 @@ class Curve:
 
 
 @dataclass(frozen=True)
+class Gap:
+    """The difference of two curves at each of their places, where they have few: a line between the two values, never a shade, which reads as an area.
+
+    At the place ``at`` its numbers are written out: ``name`` beside the line, with the difference in place of ``{size}`` ("edge {size:.1f}"), and at its ends the two values as
+    ``ends`` says ("{:.1f}"; empty: not written). The two curves are named where they run, outside the space between them, and not under the title.
+
+    Raises:
+        FigureError: the curves do not stand at the same places, or ``at`` is none of them.
+    """
+
+    upper: Curve
+    lower: Curve
+    name: str
+    colour: str
+    at: float
+    ends: str = ""
+
+    def __post_init__(self) -> None:
+        """Refuses two curves whose values have no difference at a place."""
+        places = self.upper.along
+        if places is None or self.lower.along is None or not np.array_equal(places, self.lower.along):
+            raise FigureError(f"the gap {self.name!r} lies between curves at different places: give both the same `along`.")
+        if self.at not in places:
+            raise FigureError(f"the gap {self.name!r} is named at {self.at:g}, but its curves have values at {places.tolist()}: name it at one of them.")
+
+    @property
+    def values(self) -> tuple[float, float]:
+        """The values of the lower and of the upper curve at the named place."""
+        here = np.asarray(self.upper.along) == self.at
+        return float(self.lower.values[here][0]), float(self.upper.values[here][0])
+
+
+@dataclass(frozen=True)
 class Panel:
-    """The curves of one panel under its title."""
+    """The curves of one panel under its title.
+
+    ``above`` and ``below``: words in the upper left and in the lower right corner, on either side of a diagonal, else in a strip that no curve reaches.
+    ``along``: what the axis along is under this panel, where it is something else than under its neighbours.
+    """
 
     title: str
     curves: tuple[Curve, ...]
+    above: tuple[Words, ...] = ()
+    below: tuple[Words, ...] = ()
+    gap: Gap | None = None
+    along: str = ""
+
+    @property
+    def lines(self) -> tuple[int, int]:
+        """How many lines of words need room above and below the curves."""
+        named = int(self.gap is not None)
+        return max(len(self.above), named), max(len(self.below), named)
 
 
 @dataclass(frozen=True)
@@ -92,6 +152,65 @@ class Level:
     words: str
 
 
+def _value_at(curve: Curve, place: float) -> float:
+    """The value of a curve at a place, on the straight line between its neighbours there."""
+    along = np.asarray(curve.along)
+    order = np.argsort(along)
+    return float(np.interp(place, along[order], curve.values[order]))
+
+
+def _marker(mark: Mark) -> str:
+    """The dots of a mark that has them, in matplotlib's words."""
+    return "o" if mark in (*HAS_DOTS, Mark.CLOUD) else ""
+
+
+def _line(mark: Mark) -> str:
+    """The line of a mark that has one, in matplotlib's words."""
+    return "" if mark in (Mark.DOTS, Mark.CLOUD, Mark.RANGE) else "-"
+
+
+def _against_diagonal(rows: Sequence[Row], axes: np.ndarray, look: Look) -> None:
+    """One scale along and up, and the line where both are equal: for all panels together, or for each panel of a row with scales of its own."""
+    shared = [ax for row, places in zip(rows, axes, strict=True) if not row.own_scales for ax in places]
+    alone = [[ax] for row, places in zip(rows, axes, strict=True) if row.own_scales for ax in places]
+    for together in ([shared] if shared else []) + alone:
+        ends = [end for ax in together for end in (*ax.dataLim.intervalx, *ax.dataLim.intervaly)]
+        spare = (max(ends) - min(ends)) * plt.rcParams["axes.xmargin"]
+        for ax in together:
+            ax.set(xlim=(min(ends) - spare, max(ends) + spare), ylim=(min(ends) - spare, max(ends) + spare))
+            ax.axline((min(ends), min(ends)), slope=1, color=look.ink, lw=look.exact_width, ls=DASHES, zorder=2)
+
+
+def _room_for_words(rows: Sequence[Row], axes: np.ndarray, look: Look) -> None:
+    """Stretches every scale up, by the same share, so that the words above and below the curves stand in a strip that no curve reaches."""
+    panels = [panel for row in rows for panel in row.panels]
+    tall = min(ax.get_position().height for ax in axes.flat) * axes.flat[0].figure.get_figheight() * POINTS
+    above, below = (
+        (count * look.text_size * LINE_HEIGHT + look.gap_in * POINTS) / tall if count else 0.0 for count in (max(p.lines[0] for p in panels), max(p.lines[1] for p in panels))
+    )
+    for ax in axes.flat:
+        low, high = ax.get_ylim()
+        whole = (high - low) / (1.0 - above - below)
+        ax.set_ylim(low - below * whole, high + above * whole)
+
+
+def _name_gap(ax: Axes, gap: Gap, look: Look) -> None:
+    """The names of a gap and of its two curves, and the values at its ends, where nothing runs through them. The scale is settled."""
+    pad = look.gap_in * POINTS / 2
+    low, high = gap.values
+    style: dict[str, Any] = {"fontsize": look.text_size, "weight": "bold", "textcoords": "offset points"}
+    ax.annotate(gap.name.format(size=high - low), (gap.at, (low + high) / 2), (pad, 0), color=gap.colour, ha="left", va="center", **style)
+    first, _ = ax.get_xlim()
+    for curve, value, side, end in ((gap.upper, high, 1, np.nanmax), (gap.lower, low, -1, np.nanmin)):
+        away = "bottom" if side > 0 else "top"
+        if gap.ends:
+            ax.annotate(gap.ends.format(value), (gap.at, value), (0, side * pad), color=curve.colour, ha="center", va=away, **style)
+        words = ax.annotate(curve.name, (first, 0.0), (pad, side * pad), color=curve.colour, ha="left", va=away, **style)
+        until = ax.transData.inverted().transform((words.get_window_extent().x1, 0.0))[0]
+        along = np.asarray(curve.along)
+        words.xy = (first, end([_value_at(curve, first), _value_at(curve, until), *curve.values[(along >= first) & (along <= until)]]))
+
+
 def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None, look: Look, bars_at: Sequence[float] = ()) -> None:
     """The lines, bands and dots of one panel, and at the inputs ``bars_at`` the error bars of the curves that have a deviation."""
     for curve in panel.curves:
@@ -102,27 +221,61 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
         if curve.mark is Mark.CLOUD:
             ax.plot(x, curve.values, "o", color=curve.colour, ms=look.cloud_dot, mew=0, alpha=look.cloud_shade, zorder=2)
         else:
-            ax.plot(x, curve.values, "o-" if curve.mark is Mark.DOTTED_LINE else "-", color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3)
+            ax.plot(x, curve.values, color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3, marker=_marker(curve.mark), ls=_line(curve.mark))
         if curve.deviation is not None:
             at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
             ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
         if curve.exact is not None:
             ax.plot(x[order], curve.exact[order], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
-        if marked is not None and curve.mark is not Mark.CLOUD:
+        if marked is not None and curve.mark not in (Mark.CLOUD, Mark.RANGE):
             if not np.nanmin(x) <= marked.at <= np.nanmax(x):
                 raise FigureError(
                     f"curve {curve.name!r} runs from {np.nanmin(x):g} to {np.nanmax(x):g} and has no value at the marked {marked.at:g}: mark a place that every curve reaches."
                 )
             ax.plot([marked.at], [np.interp(marked.at, x[order], curve.values[order])], "o", ms=look.dot_size, color=curve.colour, mec=look.paper, zorder=5, clip_on=False)
+    if (gap := panel.gap) is not None:
+        ax.vlines(np.asarray(gap.upper.along), gap.lower.values, gap.upper.values, color=gap.colour, lw=look.edge_width, zorder=2)
     if marked is not None:
         ax.axvline(marked.at, color=look.grey, lw=look.marked_width, ls=":", zorder=2)
+    for lines, corner, side, up in ((panel.above, (0.0, 1.0), "left", False), (panel.below, (1.0, 0.0), "right", True)):
+        for i, words in enumerate(reversed(lines) if up else lines):
+            inset = look.gap_in * POINTS / 2  # from the panel's edges
+            place = (-inset if up else inset, (1 if up else -1) * (inset + i * look.text_size * LINE_HEIGHT))
+            ax.annotate(
+                words.text,
+                corner,
+                place,
+                xycoords="axes fraction",
+                textcoords="offset points",
+                color=words.colour or look.ink,
+                weight="bold" if words.bold else "normal",
+                fontsize=words.size or look.text_size,
+                ha=side,
+                va="bottom" if up else "top",
+            )
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(labelsize=look.text_size, colors=look.ink)
 
 
-def _names(fig: Figure, rows: Sequence[Row], top: float, look: Look) -> None:
-    """The names of all curves in one centred line, each in its colour; ``top`` in inches from the upper edge."""
-    colours = {curve.name: curve.colour for row in rows for panel in row.panels for curve in panel.curves}
+def _colour_of(curves: Sequence[Curve], look: Look) -> str:
+    """The colour of a mark in the line of words under the title: that of the curves which have it, or grey where it stands for curves of several colours."""
+    found = {curve.colour for curve in curves}
+    return found.pop() if len(found) == 1 else look.grey
+
+
+def _named_above(rows: Sequence[Row]) -> dict[str, str]:
+    """The names under the title and their colours: those of all curves but the ends of a gap, which are named where they run."""
+    return {
+        curve.name: curve.colour
+        for row in rows
+        for panel in row.panels
+        for curve in panel.curves
+        if curve.mark is not Mark.RANGE and not (panel.gap and (curve is panel.gap.upper or curve is panel.gap.lower))
+    }
+
+
+def _names(fig: Figure, colours: Mapping[str, str], top: float, look: Look) -> None:
+    """The names in one centred line, each in its colour; ``top`` in inches from the upper edge."""
     texts = [fig.text(0, 1 - top / fig.get_figheight(), name, color=colour, weight="bold", fontsize=look.text_size, va="top") for name, colour in colours.items()]
     widths = [text.get_window_extent().width / fig.dpi for text in texts]
     left = (look.page_width_in - sum(widths) - 2 * look.gap_in * (len(texts) - 1)) / 2
@@ -142,6 +295,7 @@ def table(x: np.ndarray, rows: Sequence[Row], along: str) -> pd.DataFrame:
                 parts.append(
                     pd.DataFrame(
                         {"quantity": " ".join(row.quantity.split()), "panel": " ".join(panel.title.split()), "curve": curve.name}
+                        | ({"part": curve.part} if curve.part else {})
                         | places
                         | {"exact": np.nan if curve.exact is None else curve.exact}
                     )
@@ -157,14 +311,30 @@ def _ends(x: np.ndarray, panels: Sequence[Panel]) -> tuple[float, float]:
 
 @in_its_fonts
 def draw(
-    x: np.ndarray, rows: Sequence[Row], title: str, look: Look, along: str, marked: Marked | None = None, exact: str = "exact", level: Level | None = None, band: str = ""
+    x: np.ndarray,
+    rows: Sequence[Row],
+    title: str,
+    look: Look,
+    along: str,
+    marked: Marked | None = None,
+    exact: str = "exact",
+    level: Level | None = None,
+    band: str = "",
+    diagonal: str = "",
+    foot: Sequence[Words] = (),
+    one_scale_up: bool = False,
+    named: Mapping[float, str] | None = None,
 ) -> Figure:
     """The panels under a title and the names of the curves: a row for each quantity, on one scale.
 
     ``along``: what the axis along is. ``exact``: what the dashed curves are. ``level``: a value of the quantity marked across the panels. ``band``: what the bands are.
+    ``diagonal``: what it means that the value equals its place along the axis; both axes then have one scale, and the line where they are equal is drawn.
+    ``foot``: lines of words below the panels. ``one_scale_up``: rows of the same quantity share their scale too, so that they can be held against each other.
+    ``named``: names of places along the axis, shown there instead of numbers.
 
     Raises:
-        FigureError: the rows differ in their number of panels, a panel has no curve, or bands stand without words for them (or the words without a band).
+        FigureError: the rows differ in their number of panels, a panel has no curve, bands stand without words for them (or the words without a band), one mark stands
+            for two parts, exact curves, which are dashed too, stand beside the diagonal, or the foot is too long to be read.
     """
     if len({len(row.panels) for row in rows}) != 1 or not rows[0].panels:
         raise FigureError(f"every row needs the same number of panels, at least one; here {[len(row.panels) for row in rows]}.")
@@ -173,10 +343,18 @@ def draw(
         raise FigureError(f"the panels {empty} have no curve: give each at least one, or leave the panel out.")
     if any(curve.band is not None for curve in curves) != bool(band):
         raise FigureError("bands need words that say what they are, and words need a band: give both `band` and the curves' bands, or neither.")
+    if diagonal and any(curve.exact is not None for curve in curves):
+        raise FigureError("exact curves and the diagonal are both dashed, so a reader could not tell them apart: leave one of them out.")
+    parts = {(curve.mark, curve.part) for curve in curves if curve.part}
+    if len({mark for mark, _ in parts}) < len(parts):
+        raise FigureError(f"one mark stands for several parts, {sorted(part for _, part in parts)}: give each part a mark of its own.")
     columns = len(rows[0].panels)
-    line = LINE_HEIGHT / POINTS
-    head = look.gap_in * 1.5 + (look.title_size + 2 * look.text_size) * line
-    fig, axes = plt.subplots(len(rows), columns, figsize=(look.page_width_in, head + len(rows) * look.panel_in), squeeze=False)
+    refuse_long_foot(foot, look)
+    line, names = LINE_HEIGHT / POINTS, _named_above(rows)
+    under_title = bool(names) + bool(parts or band or diagonal or marked is not None or level is not None or any(curve.exact is not None for curve in curves))
+    head = look.gap_in * 1.5 + (look.title_size + under_title * look.text_size) * line
+    below_panels = sum(Ruler(look).height(words) for words in foot) + (look.gap_in / 2 if foot else 0.0)
+    fig, axes = plt.subplots(len(rows), columns, figsize=(look.page_width_in, head + len(rows) * look.panel_in + below_panels), squeeze=False)
     titles = {panel.title for panel in rows[0].panels}
     for row, places in zip(rows, axes, strict=True):
         for panel, ax in zip(row.panels, places, strict=True):
@@ -186,31 +364,55 @@ def draw(
             if level is not None:
                 ax.axhline(level.at, color=look.ink, lw=look.exact_width, ls=":", zorder=2)
         places[0].set_ylabel(row.quantity, fontsize=look.text_size, color=look.ink)
+    up = [(row, [ax.get_ylim() for ax in places]) for row, places in zip(rows, axes, strict=True)]  # read before any of them is changed
+    for row, places in zip(rows, axes, strict=True):
         if not row.own_scales:
-            low, high = min(ax.get_ylim()[0] for ax in places), max(ax.get_ylim()[1] for ax in places)
+            alike = [end for other, ends in up if other is row or (one_scale_up and not other.own_scales and other.quantity == row.quantity) for end in ends]
             for ax in places:
-                ax.set_ylim(low, high)
+                ax.set_ylim(min(low for low, _ in alike), max(high for _, high in alike))
                 ax.tick_params(labelleft=ax is places[0])
     one_scale = [panel for row in rows if not row.own_scales for panel in row.panels]
+    if diagonal:
+        _against_diagonal(rows, axes, look)
     for row, places in zip(rows, axes, strict=True):
         for panel, ax in zip(row.panels, places, strict=True):
-            ax.set_xlim(*_ends(x, [panel] if row.own_scales else one_scale))
-            ax.tick_params(labelbottom=row.own_scales or row is rows[-1])
-    for ax in axes[-1]:
-        ax.set_xlabel(along, fontsize=look.text_size, color=look.ink)
+            if not diagonal:
+                along_here = [panel] if row.own_scales else one_scale
+                first, last = _ends(x, along_here)
+                spare = (last - first) * plt.rcParams["axes.xmargin"] if any(of.gap or curve.mark in HAS_DOTS for of in along_here for curve in of.curves) else 0.0  # no dot is cut
+                ax.set_xlim(first - spare, last + spare)
+            if named is not None:
+                ax.set_xticks(list(named), list(named.values()))
+            ax.tick_params(labelbottom=row.own_scales or bool(panel.along) or row is rows[-1])
+            if panel.along or row is rows[-1]:
+                ax.set_xlabel(panel.along or along, fontsize=look.text_size, color=look.ink)
     handles: list[Line2D | Patch] = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(curve.exact is not None for curve in curves) else []
+    if diagonal:
+        handles.append(Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=diagonal))
+    handles += [Line2D([], [], color=look.grey, lw=look.curve_width, ms=look.dot_size, label=part, marker=_marker(mark), ls=_line(mark)) for mark, part in sorted(parts)]
     if marked is not None:
-        handles.append(Line2D([], [], color=look.grey, lw=look.marked_width, ls=":", marker="o", ms=look.dot_size, mfc=look.grey, mec=look.paper, label=marked.words))
+        dot = _colour_of([curve for curve in curves if curve.mark not in (Mark.CLOUD, Mark.RANGE)], look)
+        handles.append(Line2D([], [], color=look.grey, lw=look.marked_width, ls=":", marker="o", ms=look.dot_size, mfc=dot, mec=look.paper, label=marked.words))
     if band:
-        handles.append(Patch(color=look.grey, alpha=look.band_shade, lw=0, label=band))
+        handles.append(Patch(color=_colour_of([curve for curve in curves if curve.band is not None], look), alpha=look.band_shade, lw=0, label=band))
     if level is not None:
         handles.append(Line2D([], [], color=look.ink, lw=look.exact_width, ls=":", label=level.words))
     height = fig.get_figheight()
     fig.text(0.5, 1 - look.gap_in / 2 / height, title, fontsize=look.title_size, weight="bold", color=look.ink, ha="center", va="top")
     below = look.gap_in / 2 + look.title_size * line
-    _names(fig, rows, below, look)
-    below += look.text_size * line
+    if names:
+        _names(fig, names, below, look)
+        below += look.text_size * line
     if handles:
         fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1 - below / height), ncol=len(handles), frameon=False, fontsize=look.text_size, borderpad=0)
-    fig.tight_layout(rect=(look.edge_in / look.page_width_in, 0, 1 - look.edge_in / look.page_width_in, 1 - head / height))
+    put(fig, [[words] for words in foot], height - below_panels, look)
+    inside = (look.edge_in / look.page_width_in, below_panels / height, 1 - look.edge_in / look.page_width_in, 1 - head / height)
+    fig.tight_layout(rect=inside)
+    if not diagonal:  # there the corners on either side of the line are free, and both axes keep one scale
+        _room_for_words(rows, axes, look)
+        fig.tight_layout(rect=inside)  # a longer scale can have wider numbers
+    for row, places in zip(rows, axes, strict=True):
+        for panel, ax in zip(row.panels, places, strict=True):
+            if panel.gap is not None:
+                _name_gap(ax, panel.gap, look)
     return fig

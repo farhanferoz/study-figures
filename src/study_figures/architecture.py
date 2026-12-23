@@ -11,7 +11,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Circle, FancyBboxPatch
 
-from study_figures.checks import FigureError
+from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Block, Kind, Link, Network, Shape, Words
 from study_figures.placing import Placed, Rect, place
@@ -131,8 +131,9 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
     """The networks side by side under a title; ``key`` holds lines of words that say what colours and shapes mean, ``foot`` lines under everything.
 
     Raises:
-        FigureError: a network cannot be drawn cleanly (``place``), or they are wider than the page together.
+        FigureError: a network cannot be drawn cleanly (``place``), they are wider than the page together, or the foot is too long to be read.
     """
+    refuse_long_foot(foot, look)
     placed = place(networks, look)
     ruler = Ruler(look)
     spans = [p.extent for p in placed]

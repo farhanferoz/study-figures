@@ -139,6 +139,15 @@ def test_a_missing_result_is_said_and_moves_nothing_else() -> None:
     assert [len(ax.patches) for ax in fig.axes] == [2, 1]
     places = {t.get_text(): t.get_position()[1] for t in fig.texts}
     assert places["not run"] == places["a"]
+    fig = draw(
+        [Group("one", (Entry("a", (None, full), "k"), Entry("b", (None, gap), "k"), Entry("c", (gap, None), "k")), (0.0, 0.0))],
+        [Column("y"), Column("z")],
+        "t",
+        LOOK,
+        **ONE,
+        without="none",
+    )
+    assert [t.get_text() for t in fig.texts].count("none") == 3, "in every column"
     groups = [Group("one", (Entry("a", (full, None), "k"),), (0.0, 0.0))]
     assert list(table(groups, [Column("y"), Column("z")])["value"]) == [0.4]
     with pytest.raises(FigureError, match="no method has a result"):

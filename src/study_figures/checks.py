@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import itertools
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 import dartwork_mpl
 from matplotlib.figure import Figure
@@ -13,11 +15,26 @@ from matplotlib.text import Text
 
 from study_figures.look import Look, in_its_fonts
 
+if TYPE_CHECKING:
+    from study_figures.network import Words
+
 SLACK_PX = 1.5  # pixels two boxes may share: their own padding
 
 
 class FigureError(ValueError):
     """A figure that a reader could not read."""
+
+
+def refuse_long_foot(foot: Sequence[Words], look: Look) -> None:
+    """Refuses more lines of small print under a figure than anybody reads.
+
+    Raises:
+        FigureError: there are more than ``look.foot_lines``.
+    """
+    if (lines := sum(len(words.text.splitlines()) for words in foot)) > look.foot_lines:
+        raise FigureError(
+            f"{lines} lines of small print under a figure: at most {look.foot_lines} are read. Draw what a reader must see, and move the rest to the note beside the picture."
+        )
 
 
 def _texts(fig: Figure) -> list[Text]:
@@ -68,6 +85,7 @@ def check(fig: Figure, look: Look) -> None:
     Raises:
         FigureError: naming each fault.
     """
+    fig.set_dpi(look.dpi)  # as it is written: a figure made outside the look's fonts has another one
     faults = text_faults(fig, look.smallest_text, look.page_width_in, look.edge_in)
     found = dartwork_mpl.check(fig)
     faults += [str(finding) for finding in found.items if finding.rule not in look.not_refused]

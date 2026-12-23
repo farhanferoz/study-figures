@@ -29,6 +29,7 @@ class Look:
     heading_size: float
     text_size: float
     smallest_text: float
+    foot_lines: int
     ink: str
     paper: str
     grey: str
@@ -70,9 +71,10 @@ class Look:
         return self.series[role] if isinstance(role, int) else str(getattr(self, role))
 
     def fonts(self) -> AbstractContextManager[None]:
-        """The figure's font, in words and in formulas, for as long as a figure is measured, drawn or written; other figures keep theirs."""
+        """The figure's font, in words and in formulas, and the resolution it is written at, for as long as a figure is measured, drawn or written; other figures keep theirs."""
         return mpl.rc_context(
             {
+                "figure.dpi": self.dpi,  # words are up to some percent wider or narrower at another one
                 "font.family": self.font,
                 "mathtext.fontset": "custom",
                 "mathtext.rm": self.font,

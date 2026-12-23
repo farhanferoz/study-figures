@@ -5,7 +5,7 @@ Figures for research notes. A figure is **described, never placed by hand**: you
 | Module | What it draws or does |
 |---|---|
 | `architecture` | Networks side by side: layers of nodes, numbers, results, and what comes from what. The same thing is in the same row in every network |
-| `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels |
+| `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels; the difference of two curves at each place, where that is the point; or two numbers for one thing (stated and real coverage, the errors of two methods) against the diagonal, where both are equal |
 | `parts` | How a number follows from weighted parts, in four steps beside the truth: weights and values along an input, the law inside each part, and all together (law of total variance) |
 | `results` | Results in rows, in groups: a bar with its number and its error, from the value that would be right (a perfect prediction, the true value, the share a range should hold) |
 | `checks` | Refuses words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
@@ -46,6 +46,7 @@ What the outlines mean: a circle is computed by the network, a square is a numbe
 ## Results
 
 ```python
+from study_figures.network import Words
 from study_figures.results import Column, Entry, Found, Group, draw, table
 
 groups = [
@@ -53,11 +54,11 @@ groups = [
     Group("Much noise", (Entry("Method A", (Found(0.49, "0.49", 0.02),), look.grey), Entry("Method B", (Found(0.56, "0.56", 0.02),), look.series[3], bold=True)), right=(0.0,)),
 ]
 columns = [Column("error")]
-figure = draw(groups, columns, "Method B wins where there is little noise", look, right="perfect prediction", error="one standard error")
+figure = draw(groups, columns, "Method B wins where there is little noise", look, right="perfect prediction", error="one standard error", foot=[Words("0: a perfect prediction")])
 save(figure, Path("error.png"), "Method B is better with little noise and worse with much.", table(groups, columns), "Made-up numbers.", look)
 ```
 
-The same form serves every comparison with something known, so a reader learns it once. Several columns stand side by side, each with its own axis.
+The same form serves every comparison with something known, so a reader learns it once. Several columns stand side by side, each with its own axis. Where every bar starts from 0, no line is drawn there, so `foot` says what 0 is. A method without a result has `None` in place of a `Found`, and `without` says why.
 
 ## Install
 

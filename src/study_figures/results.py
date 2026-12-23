@@ -19,7 +19,7 @@ from matplotlib.container import ErrorbarContainer
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
-from study_figures.checks import FigureError
+from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.curves import DASHES
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Words
@@ -28,7 +28,6 @@ from study_figures.words import LINE_HEIGHT, POINTS, Ruler, put
 ROW = 1.75  # of the text size, the height of a row
 APART = 0.5  # of a row, between two groups
 THICK = 0.6  # of a row, a bar
-ABSENT = "not run"  # in place of a number where a method has no result
 BESIDE = 0.03  # of the range of the values, kept free beyond a result at the end
 
 
@@ -74,9 +73,9 @@ class Column:
     title: str = ""
 
 
-def _said(found: Found | None) -> str:
-    """The number of a result as the figure says it, or that there is none."""
-    return ABSENT if found is None else found.said
+def _said(found: Found | None, absent: str) -> str:
+    """The number of a result as the figure says it, or why there is none."""
+    return absent if found is None else found.said
 
 
 def table(groups: Sequence[Group], columns: Sequence[Column]) -> pd.DataFrame:
@@ -150,18 +149,30 @@ def _error(ax: Axes, values: list[float], rows: list[float], errors: list[float]
 
 
 @in_its_fonts
-def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: Look, right: str, error: str = "", key: Sequence[Words] = (), foot: Sequence[Words] = ()) -> Figure:
+def draw(
+    groups: Sequence[Group],
+    columns: Sequence[Column],
+    title: str,
+    look: Look,
+    right: str,
+    error: str = "",
+    key: Sequence[Words] = (),
+    foot: Sequence[Words] = (),
+    without: str = "not run",
+) -> Figure:
     """The groups under each other, a row for each entry, and a panel for each column with the numbers at its left.
 
     ``right``: what the dashed line is (there is none, and no word of it, where every bar starts from 0 at the panel's edge: say in ``foot`` what 0 means),
-    ``error``: what the error bars are; ``key`` and ``foot``: lines of words above and below the rows.
+    ``error``: what the error bars are; ``key`` and ``foot``: lines of words above and below the rows,
+    ``without``: what stands in place of a number where a method has no result.
 
     Raises:
-        FigureError: a group without entries, or one that has not one result and one right value for each column.
+        FigureError: a group without entries, one that has not one result and one right value for each column, or a foot too long to be read.
     """
     for group in groups:
         if not group.entries or {len(group.right), *(len(entry.found) for entry in group.entries)} != {len(columns)}:
             raise FigureError(f"{group.name!r}: give at least one entry, and one result and one right value for each of the {len(columns)} columns.")
+    refuse_long_foot(foot, look)
     results = [[entry.found[c] for group in groups for entry in group.entries] for c in range(len(columns))]
     if empty := [column.title or column.quantity for column, found in zip(columns, results, strict=True) if not any(found)]:
         raise FigureError(f"no method has a result in the columns {empty}: leave them out.")
@@ -173,7 +184,7 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
     rows = [[start + 1 + i for i in range(len(group.entries))] for start, group in zip(starts, groups, strict=False)]
     entries = [entry for group in groups for entry in group.entries]
     names = gap + max(ruler.width(Words(entry.name, bold=entry.bold)) for entry in entries) + gap
-    numbers = [max(ruler.width(Words(_said(entry.found[c]), bold=entry.bold)) for entry in entries) for c in range(len(columns))]
+    numbers = [max(ruler.width(Words(_said(entry.found[c], without), bold=entry.bold)) for entry in entries) for c in range(len(columns))]
     page = look.page_width_in
     wide = (page - names - sum(numbers) - 3 * gap * len(columns) + gap) / len(columns)
     if wide <= 0:
@@ -200,7 +211,7 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
             weight = "bold" if entry.bold else "normal"
             absent = entry.found[c] is None
             shade, heavy = (look.grey, "normal") if absent else (entry.colour, weight)
-            fig.text((left - gap) / page, at, _said(entry.found[c]), ha="right", va="center", fontsize=look.text_size, weight=heavy, color=shade)
+            fig.text((left - gap) / page, at, _said(entry.found[c], without), ha="right", va="center", fontsize=look.text_size, weight=heavy, color=shade)
             if c == 0:
                 fig.text(gap / page, at, entry.name, ha="left", va="center", fontsize=look.text_size, weight=weight, color=entry.colour)
         left += wide + 2 * gap

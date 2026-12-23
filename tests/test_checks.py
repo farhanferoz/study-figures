@@ -97,3 +97,14 @@ def test_the_check_measures_in_the_look_s_own_font() -> None:
     check(fig, LOOK)
     assert set(seen) == {LOOK.font}
     plt.close(fig)
+
+
+def test_words_are_measured_at_the_resolution_they_are_written_at() -> None:
+    """A line that fits at matplotlib's own resolution and is cut off in the picture."""
+    line = "A line of plain words that says nothing at all and is only here to be as wide as the page of a figure, up to its very last word"
+    fig = plt.figure(figsize=(LOOK.page_width_in, 2.0), dpi=100)
+    with LOOK.fonts():
+        fig.text(0.018, 0.5, line, fontsize=11.0)
+    with pytest.raises(FigureError, match="cut off at the image's edge"):
+        check(fig, LOOK)
+    plt.close(fig)
