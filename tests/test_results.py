@@ -51,6 +51,17 @@ def test_the_right_value_and_every_bar_are_in_view(values: tuple[float, float], 
     plt.close(fig)
 
 
+@pytest.mark.parametrize(
+    ("values", "rights", "marked"), [((0.1, 0.6), (0.0, 0.0), False), ((0.1, -0.6), (0.0, 0.0), True), ((0.7, 0.6), (0.0, 0.5), True), ((88.0, 94.0), (95.0, 95.0), True)]
+)
+def test_a_line_marks_what_is_right_unless_it_is_the_zero_all_bars_start_from(values: tuple[float, float], rights: tuple[float, float], marked: bool) -> None:
+    fig = draw([group(f"group {i}", (value,), right) for i, (value, right) in enumerate(zip(values, rights, strict=True))], [Column("error")], "a title", LOOK, **ONE)
+    dashed = [line for line in fig.axes[0].lines if len(line.get_xdata()) and line.get_linestyle() == "--"]
+    assert (len(dashed) == len(rights)) == marked
+    assert ("perfect" in [words.get_text() for words in fig.legends[0].get_texts()]) == marked
+    plt.close(fig)
+
+
 def test_two_columns_each_have_their_own_axis_and_numbers() -> None:
     entry = Entry("method", (Found(83.8, "83.8 ± 0.3", 0.3), Found(90.8, "90.8 ± 0.2", 0.2)), LOOK.series[0])
     fig = draw([Group("noisy", (entry,), (90.0, 95.0))], [Column("%", "90% range"), Column("%", "95% range")], "a title", LOOK, **ONE)

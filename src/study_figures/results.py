@@ -108,13 +108,21 @@ def _errors_lead(groups: Sequence[Group]) -> bool:
     return min(found.error or 0.0 for found, _ in results) > max(abs(found.value - right) for found, right in results)
 
 
-def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], column: int, limits: tuple[float, float], look: Look) -> None:
-    """The results of one column, each a bar from what is right to its value (a dot where the errors lead) with its error, each group in its ``rows``."""
+def _starts_at_zero(groups: Sequence[Group], limits: Sequence[tuple[float, float]]) -> bool:
+    """Whether 0 is right everywhere and every bar starts there, at the panel's edge, as for an error: the axis says it, and a line along the edge would only puzzle."""
+    return all(right == 0.0 == low for group in groups for right, (low, _) in zip(group.right, limits, strict=True))
+
+
+def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], column: int, limits: tuple[float, float], look: Look, line: bool) -> None:
+    """The results of one column, each a bar from what is right to its value (a dot where the errors lead) with its error, each group in its ``rows``.
+
+    ``line``: whether a dashed line marks what is right.
+    """
     dots = _errors_lead(groups)
     for group, places in zip(groups, rows, strict=True):
         right = group.right[column]
-        # not cut at the panel's edge, where it often stands
-        ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3, clip_on=False)
+        if line:  # not cut where one group's stands at the panel's edge
+            ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3, clip_on=False)
         for row, entry in zip(places, group.entries, strict=True):
             found = entry.found[column]
             if not dots:
@@ -136,7 +144,8 @@ def _error(ax: Axes, values: list[float], rows: list[float], errors: list[float]
 def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: Look, right: str, error: str = "", key: Sequence[Words] = (), foot: Sequence[Words] = ()) -> Figure:
     """The groups under each other, a row for each entry, and a panel for each column with the numbers at its left.
 
-    ``right``: what the dashed line is, ``error``: what the error bars are; ``key`` and ``foot``: lines of words above and below the rows.
+    ``right``: what the dashed line is (there is none, and no word of it, where every bar starts from 0 at the panel's edge: say in ``foot`` what 0 means),
+    ``error``: what the error bars are; ``key`` and ``foot``: lines of words above and below the rows.
 
     Raises:
         FigureError: a group without entries, or one that has not one result and one right value for each column.
@@ -166,10 +175,11 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
     below = put(fig, head, gap / 2, look)
     put(fig, [[words] for words in foot], top + down + axis + gap / 2, look)
     left, limits = names, _limits(groups, columns)
+    line_at_right = not _starts_at_zero(groups, limits)
     for c, (column, room) in enumerate(zip(columns, numbers, strict=True)):
         left += room + gap  # the numbers stand between the names and the bars, so that a row is read in one go
         ax = fig.add_axes((left / page, 1 - (top + down) / height, wide / page, down / height), facecolor="none")
-        _panel(ax, groups, rows, c, limits[c], look)
+        _panel(ax, groups, rows, c, limits[c], look, line_at_right)
         ax.set_xlabel(column.quantity, fontsize=look.text_size, color=look.ink)
         if column.title:
             fig.text((left + wide / 2) / page, 1 - (top - 0.75 * line) / height, column.title, ha="center", va="center", fontsize=look.heading_size, weight="bold", color=look.ink)
@@ -186,8 +196,9 @@ def draw(groups: Sequence[Group], columns: Sequence[Column], title: str, look: L
         if group.note:
             after = look.edge_in + ruler.width(Words(group.name, bold=True, size=look.heading_size)) + gap
             fig.text(after / page, at, group.note, ha="left", va="center", fontsize=look.text_size, color=look.grey)
-    handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.grey, lw=look.exact_width, ls=DASHES, label=right)]
+    handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.grey, lw=look.exact_width, ls=DASHES, label=right)] if line_at_right else []
     if error:
         handles.append(_error(fig.axes[0], [], [], [], look, look.grey if _errors_lead(groups) else None, error))
-    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1 - below / height), ncol=len(handles), frameon=False, fontsize=look.text_size, borderpad=0.2)
+    if handles:
+        fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1 - below / height), ncol=len(handles), frameon=False, fontsize=look.text_size, borderpad=0.2)
     return fig
