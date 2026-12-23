@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,6 +28,7 @@ from study_figures.words import LINE_HEIGHT, POINTS, Ruler, put
 ROW = 1.75  # of the text size, the height of a row
 APART = 0.5  # of a row, between two groups
 THICK = 0.6  # of a row, a bar
+NO_NAME = "some groups have a guide: say in `guide` which method it is."
 BESIDE = 0.03  # of the range of the values, kept free beyond a result at the end
 
 
@@ -57,12 +58,25 @@ class Entry:
 
 @dataclass(frozen=True)
 class Group:
-    """The rows of one case under its name; ``right``: the value that would be right in it, one for each column; ``note``: grey words after the name."""
+    """The rows of one case under its name; ``right``: the value that would be right in it, one for each column; ``note``: grey words after the name.
+
+    ``guide``: what a method without a row of its own gave, one value for each column (None: it has none there), drawn as a thin line behind the rows.
+    """
 
     name: str
     entries: tuple[Entry, ...]
     right: tuple[float, ...]
     note: str = ""
+    guide: tuple[float | None, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Refuses a guide that would be left out of its panel without a word."""
+        if not all(value is None or math.isfinite(value) for value in self.guide):
+            raise FigureError(f"{self.name!r}: its guide is {self.guide}: give finite numbers, or None where the method has none.")
+
+    def guide_at(self, column: int) -> float | None:
+        """The guide's value in one column, if it has one."""
+        return self.guide[column] if self.guide else None
 
 
 @dataclass(frozen=True)
@@ -78,25 +92,39 @@ def _said(found: Found | None, absent: str) -> str:
     return absent if found is None else found.said
 
 
-def table(groups: Sequence[Group], columns: Sequence[Column]) -> pd.DataFrame:
-    """Every plotted value, a line for each result."""
+def _named(group: Group, guide: str) -> Iterator[tuple[str, tuple[Found | None, ...]]]:
+    """The results of a group by the name of their method, the guide's last.
+
+    Raises:
+        FigureError: a guide without a name.
+    """
+    yield from ((entry.name, entry.found) for entry in group.entries)
+    if group.guide:
+        if not guide:
+            raise FigureError(NO_NAME)
+        yield guide, tuple(None if value is None else Found(value, "") for value in group.guide)
+
+
+def table(groups: Sequence[Group], columns: Sequence[Column], guide: str = "") -> pd.DataFrame:
+    """Every plotted value, a line for each result; ``guide``: the name of the method that is drawn as a line, as in `draw`."""
     return pd.DataFrame(
-        {"group": group.name, "name": entry.name, "quantity": " ".join(filter(None, (column.title, column.quantity))), "value": found.value, "error": found.error, "right": right}
+        {"group": group.name, "name": name, "quantity": " ".join(f"{column.title} {column.quantity}".split()), "value": found.value, "error": found.error, "right": right}
         for group in groups
-        for entry in group.entries
-        for column, found, right in zip(columns, entry.found, group.right, strict=True)
+        for name, results in _named(group, guide)
+        for column, found, right in zip(columns, results, group.right, strict=True)
         if found is not None
     )
 
 
 def _limits(groups: Sequence[Group], columns: Sequence[Column]) -> list[tuple[float, float]]:
-    """The range of each column's axis: every right value, and as far beyond them on both sides as the results of any column of the same quantity go with their errors.
+    """The range of each column's axis: every right value, and as far beyond them on both sides as the results (and guides) of any column of the same quantity go with their errors.
 
     So those columns have axes of the same length, and what is right stands at the same place in each. Nothing is kept free beyond a right value that no result passes.
     """
     rights, beyond = [], []
     for c in range(len(columns)):
         found = [(one.value, one.error or 0.0) for group in groups for entry in group.entries if (one := entry.found[c]) is not None]
+        found += [(guide, 0.0) for group in groups if (guide := group.guide_at(c)) is not None]
         low, high = min(group.right[c] for group in groups), max(group.right[c] for group in groups)
         rights.append((low, high))
         beyond.append((max(0.0, low - min(value - error for value, error in found)), max(0.0, max(value + error for value, error in found) - high)))
@@ -129,6 +157,8 @@ def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], c
         right = group.right[column]
         if line:  # not cut where one group's stands at the panel's edge
             ax.plot([right, right], [places[0] - 0.5, places[-1] + 0.5], color=look.grey, lw=look.exact_width, ls=DASHES, zorder=3, clip_on=False)
+        if (guide := group.guide_at(column)) is not None:
+            ax.plot([guide, guide], [places[0] - 0.5, places[-1] + 0.5], zorder=0, **_guide_look(look))
         for row, entry in zip(places, group.entries, strict=True):
             found = entry.found[column]
             if found is None:
@@ -140,6 +170,11 @@ def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], c
     ax.set(xlim=limits, ylim=(rows[-1][-1] + 0.5, -0.5), yticks=[])
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.tick_params(labelsize=look.text_size, colors=look.ink)
+
+
+def _guide_look(look: Look) -> dict[str, Any]:
+    """How a guide's line looks, in the panels and in the key."""
+    return {"color": look.grey, "lw": look.arrow_width, "ls": DASHES}
 
 
 def _error(ax: Axes, values: list[float], rows: list[float], errors: list[float], look: Look, dot: str | None, label: str = "") -> ErrorbarContainer:
@@ -159,25 +194,35 @@ def draw(
     key: Sequence[Words] = (),
     foot: Sequence[Words] = (),
     without: str = "not run",
+    guide: str = "",
 ) -> Figure:
     """The groups under each other, a row for each entry, and a panel for each column with the numbers at its left.
 
     ``right``: what the dashed line is (there is none, and no word of it, where every bar starts from 0 at the panel's edge: say in ``foot`` what 0 means),
     ``error``: what the error bars are; ``key`` and ``foot``: lines of words above and below the rows,
-    ``without``: what stands in place of a number where a method has no result.
+    ``without``: what stands in place of a number where a method has no result, ``guide``: the method whose results are the guides of the groups.
 
     Raises:
-        FigureError: a group without entries, one that has not one result and one right value for each column, or a foot too long to be read.
+        FigureError: a group without entries, one that has not one result and one right value for each column, a guide that would not be understood, or a foot too long to be read.
     """
     for group in groups:
         if not group.entries or {len(group.right), *(len(entry.found) for entry in group.entries)} != {len(columns)}:
             raise FigureError(f"{group.name!r}: give at least one entry, and one result and one right value for each of the {len(columns)} columns.")
+        if group.guide and len(group.guide) != len(columns):
+            raise FigureError(f"{group.name!r}: its guide has {len(group.guide)} values for {len(columns)} columns: give one for each, None where the method has none.")
+    guided = any(group.guide_at(c) is not None for group in groups for c in range(len(columns)))
+    if guided and not guide:
+        raise FigureError(NO_NAME)
     refuse_long_foot(foot, look)
     results = [[entry.found[c] for group in groups for entry in group.entries] for c in range(len(columns))]
     if empty := [column.title or column.quantity for column, found in zip(columns, results, strict=True) if not any(found)]:
         raise FigureError(f"no method has a result in the columns {empty}: leave them out.")
     if any(found is not None and found.error is not None for of_column in results for found in of_column) and not error:
         raise FigureError("some results have an error bar: say in `error` what it is.")
+    limits = _limits(groups, columns)
+    line_at_right = not _starts_at_zero(groups, limits)
+    if guided and line_at_right:
+        raise FigureError(f"a dashed line already marks {right!r}, and the guide {guide!r} would be a second one: give that method a row of its own.")
     ruler, line, tall, gap = Ruler(look), LINE_HEIGHT * look.text_size / POINTS, ROW * look.text_size / POINTS, look.gap_in
     # a group is one row for its name and one for each entry; the names of the entries stand a little to the right of it
     starts = [0.0, *itertools.accumulate(len(group.entries) + 1 + APART for group in groups)]
@@ -197,8 +242,7 @@ def draw(
     fig = plt.figure(figsize=(page, height))
     below = put(fig, head, gap / 2, look)
     put(fig, [[words] for words in foot], top + down + axis + gap / 2, look)
-    left, limits = names, _limits(groups, columns)
-    line_at_right = not _starts_at_zero(groups, limits)
+    left = names
     for c, (column, room) in enumerate(zip(columns, numbers, strict=True)):
         left += room + gap  # the numbers stand between the names and the bars, so that a row is read in one go
         ax = fig.add_axes((left / page, 1 - (top + down) / height, wide / page, down / height), facecolor="none")
@@ -222,6 +266,8 @@ def draw(
             after = look.edge_in + ruler.width(Words(group.name, bold=True, size=look.heading_size)) + gap
             fig.text(after / page, at, group.note, ha="left", va="center", fontsize=look.text_size, color=look.grey)
     handles: list[Line2D | ErrorbarContainer] = [Line2D([], [], color=look.grey, lw=look.exact_width, ls=DASHES, label=right)] if line_at_right else []
+    if guided:
+        handles.append(Line2D([], [], label=guide, **_guide_look(look)))
     if error:
         handles.append(_error(fig.axes[0], [], [], [], look, look.grey if _errors_lead(groups) else None, error))
     if handles:

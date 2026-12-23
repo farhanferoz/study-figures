@@ -1,5 +1,7 @@
 """Every result stands in its own row, a bar from what would be right to its value, with its number beside it; the caller gives no place."""
 
+from dataclasses import replace
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -159,3 +161,41 @@ def test_a_missing_result_is_said_and_moves_nothing_else() -> None:
 def test_a_result_that_would_leave_its_row_empty_is_refused(value: float, error: float | None) -> None:
     with pytest.raises(FigureError, match="give finite numbers"):
         Found(value, "a number", error)
+
+
+def with_guide(name: str, values: tuple[float, ...], guide: tuple[float | None, ...], right: float = 0.0) -> Group:
+    return replace(group(name, values, right), guide=guide)
+
+
+def test_a_guide_stands_behind_the_rows_of_its_group_and_in_view() -> None:
+    groups, columns = [with_guide("quiet", (0.10, 0.20), (0.90,)), with_guide("noisy", (0.40, 0.30), (None,))], [Column("error", "a title\nof two lines")]
+    fig = draw(groups, columns, "a title", LOOK, **ONE, guide="another method")
+    check(fig, LOOK)
+    ax = fig.axes[0]
+    (line,) = [line for line in ax.lines if line.get_linestyle() == "--"]
+    assert list(line.get_xdata()) == [0.90, 0.90]
+    assert list(line.get_ydata()) == [0.5, 2.5]  # its two rows, at 1 and 2
+    assert line.get_zorder() < min(bar.get_zorder() for bar in ax.patches)
+    assert ax.get_xlim()[1] > 0.90
+    assert "another method" in [words.get_text() for words in fig.legends[0].get_texts()]
+    assert list(table(groups, columns, "another method")["name"]) == ["method 1", "method 2", "another method", "method 1", "method 2"]
+    assert set(table(groups, columns, "another method")["quantity"]) == {"a title of two lines error"}
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("guide", "right", "name", "named"),
+    [((0.3,), 0.0, "", "which method it is"), ((0.3, 0.4), 0.0, "another method", "2 values for 1 columns"), ((0.3,), 0.5, "another method", "a row of its own")],
+)
+def test_a_guide_that_would_not_be_understood_is_refused(guide: tuple[float, ...], right: float, name: str, named: str) -> None:
+    before = plt.get_fignums()
+    with pytest.raises(FigureError, match=named):
+        draw([with_guide("one", (0.6, 0.7), guide, right)], [Column("error")], "a title", LOOK, **ONE, guide=name)
+    assert plt.get_fignums() == before  # no unfinished figure stays open
+
+
+def test_a_guide_is_refused_before_it_is_drawn_or_listed_without_a_value_or_a_name() -> None:
+    with pytest.raises(FigureError, match="finite"):
+        with_guide("one", (0.6, 0.7), (float("nan"),))
+    with pytest.raises(FigureError, match="which method it is"):
+        table([with_guide("one", (0.6, 0.7), (0.3,))], [Column("error")])
