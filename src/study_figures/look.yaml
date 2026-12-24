@@ -7,6 +7,9 @@ title_size: 13.0        # points
 heading_size: 12.0
 text_size: 10.5
 smallest_text: 9.9      # points on the page; smaller text is refused
+longest_gap_in: 0.5     # inches a curve may run straight between two values, where its other steps are far shorter and no dot marks the values
+gap_times_usual: 4.0    # how many times the curve's middle step is far longer: a gap in the values
+dots_touching: 0.2      # share of a curve's neighbouring dots that may touch; more make it a thick band
 foot_lines: 2           # lines of small print under a figure; more are not read, so they are refused
 ink: "#1a1a1a"          # words, arrows, the exact curves
 paper: "#ffffff"        # the ground of the picture, and inside nodes and boxes
@@ -36,11 +39,22 @@ arrow_width: 1.3
 strong_arrow_width: 2.4
 arrow_head: 14.0
 edge_width: 1.7         # around a number or a box; an empty node has half
+labelled_in: 1.1        # inches between two rows joined by weights that carry words
+label_places: [0.5, 0.35, 0.65, 0.25, 0.75, 0.2, 0.8]  # where on its line the words can stand, from its start (0) to its end (1); the first is preferred
+piece_gap_in: 0.05      # between the pieces of words that stand beside each other on a line
+pieces_stacked: false   # true: the pieces on a weight line stand one under the other, so that two lines into one result can carry words at one height
+coloured_width: 1.6     # points, a line with a colour of its own, or one not used: its colour or dashes must be seen
+unused: "#b4b8bf"       # a line that is not used: pale
+unused_dash: [3.0, 2.5] # and dashed: points drawn, points left out
+highlight: "#fff0b3"    # the pale ground behind the one thing in which a model differs from the one beside it
+strip_in: 0.12          # between a network and the table of who trains what
+strip_columns_in: 0.22  # between two columns of that table: closer words read as one
 # Curves (curves.py)
 panel_in: 2.6           # height of a panel
 curve_width: 2.6        # points
 exact_width: 1.4        # points, dashed, in ink
 dot_size: 7.0           # points, at the marked input
+name_places: [0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.88]  # where along a panel a curve's name can stand, if the curves are named where they run
 marked_width: 1.0       # points, the dotted line at the marked input
 band_shade: 0.18        # opacity of a band
 cloud_dot: 2.6          # points, one of many single rows

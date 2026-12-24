@@ -5,10 +5,10 @@ Figures for research notes. A figure is **described, never placed by hand**: you
 | Module | What it draws or does |
 |---|---|
 | `architecture` | Networks side by side: layers of nodes, numbers, results, and what comes from what. The same thing is in the same row in every network |
-| `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels; the difference of two curves at each place, where that is the point; or two numbers for one thing (stated and real coverage, the errors of two methods) against the diagonal, where both are equal |
+| `curves` | Curves along one input, in panels on one scale, with the exact curves behind them and one input marked through all panels; the difference of two curves at each place, where that is the point; or two numbers for one thing (stated and real coverage, the errors of two methods) against the diagonal, where both are equal. `names_beside=True` names each curve where it runs, `dashed` gives a curve a second difference beside its colour. `spread` gives the axis along a square root or a logarithm, where an even one squeezes a steep start |
 | `parts` | How a number follows from weighted parts, in four steps beside the truth: weights and values along an input, the law inside each part, and all together (law of total variance) |
 | `results` | Results in rows, in groups: a bar with its number and its error, from the value that would be right (a perfect prediction, the true value, the share a range should hold). One more method can stand behind a group as a thin line |
-| `checks` | Refuses words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
+| `checks` | Refuses a line drawn straight over a gap in the values, dots that run into a thick band, a curve with dots in some panels only, and words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
 | `save` | Writes the picture, a table of every plotted value and a note of how each is computed; a refused figure leaves no file |
 | `look` | Sizes, font and colours, one file (`look.yaml`); a project's own file changes only what it names |
 
@@ -43,6 +43,19 @@ There is no argument for a position, a size or a row. If a figure is refused, th
 
 What the outlines mean: a circle is computed by the network, a square is a number that the network does not give, a box holds words. A pale ground lies under blocks that something goes into together, a bracket under blocks that are used together.
 
+A small network can also show its numbers on its lines and who trains what:
+
+| Field | What it does |
+|---|---|
+| `Link.words` | A string or a tuple of `Words`. On weights it stands on the line, between two blocks of one node each; the library finds the place or refuses. Pieces keep their own colours |
+| `Link.colour`, `Link.used` | The colour of a line or an arrow; `used=False` draws it pale and dashed |
+| `Link.new`, `Block.new` | A highlight behind the one thing in which a network differs from the one beside it |
+| `Network.training` | A table under the network, one `Trained(part, rows, step)` a line. The step column appears where a network of the figure has more than one step |
+
+Where two lines into one block leave no room for their words beside each other, the look's `pieces_stacked: true` stands the pieces of one line under each other.
+
+`draw` refuses two networks that differ only in colours, titles, names of blocks or footers (`refuse_twins`, which can also be called over the figures of a whole note).
+
 ## Results
 
 ```python
@@ -63,7 +76,7 @@ The same form serves every comparison with something known, so a reader learns i
 ## Install
 
 ```bash
-uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.3.1"
+uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.4.0"
 ```
 
 Python 3.12 or later. Tests: `pytest tests`.

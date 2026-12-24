@@ -9,7 +9,7 @@ from matplotlib.colors import to_hex
 
 from study_figures import results
 from study_figures.checks import FigureError, check
-from study_figures.curves import Curve, Gap, Level, Mark, Marked, Panel, Row, draw, table
+from study_figures.curves import Curve, Gap, Level, Mark, Marked, Panel, Row, Spread, draw, table
 from study_figures.look import Look
 from study_figures.network import Words
 
@@ -286,3 +286,58 @@ def test_a_range_is_named_in_the_colour_of_its_curves_and_in_grey_where_they_dif
         (patch,) = fig.legends[0].get_patches()
         assert to_hex(patch.get_facecolor()) == colour
         plt.close(fig)
+
+
+def test_curves_named_where_they_run_stand_clear_of_every_line_and_of_each_other() -> None:
+    rise, bars = np.linspace(0, 1, 11), np.full(11, 0.02)
+    curves = (
+        Curve("the upper of the two", rise + 0.5, LOOK.series[0], deviation=bars, mark=Mark.DOTTED_LINE),
+        Curve("the lower of the two", rise, LOOK.series[1], deviation=bars, mark=Mark.DOTTED_LINE, dashed=True),
+    )
+    rows = [Row("error", (Panel("one", curves), Panel("two", curves)))]
+    fig = draw(np.arange(11.0), rows, "a title", LOOK, "input x", level=Level(0.6, "a level"), names_beside=True, bars_at=np.arange(11.0))  # its own bars take no name's place
+    check(fig, LOOK)
+    assert not [t for t in fig.texts if "of the two" in t.get_text()], "named at the curves, not under the title as well"
+    for ax in fig.axes:
+        solid, dashed = (next(line for line in ax.lines if line.get_gid() == curve.name) for curve in curves)
+        assert solid.get_linestyle() == "-"
+        assert dashed.get_linestyle() == "--"
+        for words, line in zip(ax.texts, (solid, dashed), strict=True):
+            box, other = words.get_window_extent(), dashed if line is solid else solid
+            middle = np.array([(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2])
+            far = [abs(np.interp(middle[0], *ax.transData.transform(of.get_xydata()).T) - middle[1]) for of in (line, other)]
+            assert far[0] < far[1], "a name stands nearer to its own curve"
+            assert words.get_color() == line.get_color()
+    plt.close(fig)
+
+
+def test_a_curve_without_room_for_its_name_is_refused() -> None:
+    crowd = tuple(Curve(f"curve number {i} of a crowd", np.full(11, i / 40), LOOK.series[i % 4]) for i in range(24))
+    with pytest.raises(FigureError, match="has no free place at its curve in the panel 'crowd'"):
+        draw(np.arange(11.0), [Row("error", (Panel("crowd", crowd),))], "a title", LOOK, "input x", names_beside=True)
+
+
+def test_error_bars_stand_where_they_are_asked_for() -> None:
+    curve = Curve("one", np.arange(5.0), LOOK.series[0], deviation=np.full(5, 0.5), mark=Mark.DOTTED_LINE)
+    rows = [Row("error", (Panel("", (curve,)),))]
+    counts = []
+    for places in ((), (0.0, 4.0)):
+        fig = draw(np.arange(5.0), rows, "a title", LOOK, "input x", bars_at=places)
+        counts.append([len(bars.get_segments()) for bars in fig.axes[0].collections])
+        plt.close(fig)
+    assert counts == [[0], [2]]
+
+
+@pytest.mark.parametrize(("spread", "first", "middle"), [(Spread.EVEN, 0, 0.25), (Spread.ROOT, 0, 0.5), (Spread.LOG, 1, np.log(50) / np.log(200))])
+def test_a_steep_start_can_be_spread_along_the_axis(spread: Spread, first: int, middle: float) -> None:
+    """The place 50 of 200 stands where the spread puts it; a place that an axis cannot hold is refused."""
+    places = np.arange(first, 201)
+    row = Row("gain", (Panel("one", (Curve("model", 1 - np.exp(-places / 20), LOOK.series[0]),)),))
+    fig = draw(places, [row], "a title", LOOK, "patterns", spread=spread)
+    check(fig, LOOK)
+    ax = fig.axes[0]
+    assert ax.transAxes.inverted().transform(ax.transData.transform((50, 0)))[0] == pytest.approx(middle, abs=0.01)
+    plt.close(fig)
+    if spread is not Spread.EVEN:
+        with pytest.raises(FigureError, match="has no place for"):
+            draw(places - 1.0 - first, [row], "a title", LOOK, "patterns", spread=spread)

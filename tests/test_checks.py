@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 from matplotlib.figure import Figure
+from matplotlib.patches import Rectangle
 
 from study_figures.checks import FigureError, check, text_faults
 from study_figures.look import Look
@@ -106,5 +107,97 @@ def test_words_are_measured_at_the_resolution_they_are_written_at() -> None:
     with LOOK.fonts():
         fig.text(0.018, 0.5, line, fontsize=11.0)
     with pytest.raises(FigureError, match="cut off at the image's edge"):
+        check(fig, LOOK)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("places", "drawn", "refused"),
+    [
+        ([0, 50, 60, 70, 80, 90, 100], {}, True),
+        ([0, 50, 60, 70, 80, 90, 100], {"marker": "o"}, False),
+        (range(101), {}, False),
+    ],
+)
+def test_a_line_over_a_gap_in_the_values_is_refused_unless_they_are_marked(places, drawn, refused: bool) -> None:
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].plot(list(places), [min(place, 50) for place in places], **drawn)
+    fig.axes[0].set(xlabel="input", ylabel="output")
+    if refused:
+        with pytest.raises(FigureError, match="no value between 0 and 50"):
+            check(fig, LOOK)
+    else:
+        check(fig, LOOK)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(("places", "refused"), [(range(201), True), (range(0, 201, 20), False), ([*range(0, 200, 2)][::-1], False)])
+def test_dots_that_run_into_a_band_are_refused(places, refused: bool) -> None:
+    """A dense curve is refused; dots that stand apart, and a cloud (its rows in no order along the panel), are not."""
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].plot(list(places), [place / 4 for place in places], "o", ms=3)
+    fig.axes[0].set(xlabel="input", ylabel="output")
+    if refused:
+        with pytest.raises(FigureError, match="thick band"):
+            check(fig, LOOK)
+    else:
+        check(fig, LOOK)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("dotted", "other_colour", "refused"),
+    [((False, True), False, True), ((True, True), False, False), ((False, False), False, False), ((False, True), True, False)],
+)
+def test_a_curve_with_dots_in_one_panel_only_is_refused(dotted, other_colour: bool, refused: bool) -> None:
+    """Three of ten panels had dots on the curve; a mark of another colour, as the best value, is another thing."""
+    fig, axes = plt.subplots(1, 2, figsize=(6, 4), sharey=True)
+    for ax, dots, name in zip(axes, dotted, ("one", "two"), strict=True):
+        ax.plot(range(6), range(6), color=LOOK.series[0])
+        if dots:
+            ax.plot([1, 5], [1, 5], "o", color=LOOK.series[int(other_colour)], ms=3)
+        ax.set(xlabel="input", ylabel="output", title=name)
+    fig.tight_layout()
+    if refused:
+        with pytest.raises(FigureError, match="plain line in panel 'one' and has dots in panel 'two'"):
+            check(fig, LOOK)
+    else:
+        check(fig, LOOK)
+    plt.close(fig)
+
+
+def test_the_links_of_a_drawing_are_no_curves() -> None:
+    """A panel without its axis, as an architecture's: a long piece of a link was refused as a line over a gap."""
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].plot([0, 50, 51, 52, 53, 54], [0, 1, 1, 1, 1, 1])
+    fig.axes[0].axis("off")
+    check(fig, LOOK)
+    plt.close(fig)
+
+
+def test_a_step_outside_the_panel_is_no_gap() -> None:
+    """A curve that leaves the panel and ends far below it draws no line there."""
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].plot(range(101), [*(50 - place for place in range(100)), -5000])
+    fig.axes[0].set(xlabel="input", ylabel="output", ylim=(40, 100))
+    check(fig, LOOK)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(("layer", "refused"), [(1, True), (-1, False)])
+def test_a_box_over_a_picture_is_refused(layer: int, refused: bool) -> None:
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].imshow([[0, 1], [1, 0]])
+    fig.axes[0].set(xlabel="input", ylabel="output")
+    fig.add_artist(Rectangle((0, 0), 1, 1, facecolor="#dddddd", zorder=layer))
+    if refused:
+        with pytest.raises(FigureError, match="a box covers the picture"):
+            check(fig, LOOK)
+    else:
         check(fig, LOOK)
     plt.close(fig)

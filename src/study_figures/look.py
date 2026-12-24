@@ -29,6 +29,9 @@ class Look:
     heading_size: float
     text_size: float
     smallest_text: float
+    longest_gap_in: float
+    gap_times_usual: float
+    dots_touching: float
     foot_lines: int
     ink: str
     paper: str
@@ -51,10 +54,21 @@ class Look:
     strong_arrow_width: float
     arrow_head: float
     edge_width: float
+    labelled_in: float
+    coloured_width: float
+    label_places: tuple[float, ...]
+    piece_gap_in: float
+    pieces_stacked: bool
+    unused: str
+    unused_dash: tuple[float, ...]
+    highlight: str
+    strip_in: float
+    strip_columns_in: float
     panel_in: float
     curve_width: float
     exact_width: float
     dot_size: float
+    name_places: tuple[float, ...]
     marked_width: float
     band_shade: float
     cloud_dot: float
@@ -96,7 +110,7 @@ class Look:
             if unknown := changed.keys() - settings.keys():
                 raise ValueError(f"{own} sets {sorted(unknown)}, which no look has; the settings are {sorted(settings)}.")
             settings |= changed
-        return Look(**settings | {"series": tuple(settings["series"])})
+        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "label_places", "name_places", "unused_dash")})
 
 
 def in_its_fonts[**P, R](draws: Callable[P, R]) -> Callable[P, R]:
