@@ -43,6 +43,17 @@ There is no argument for a position, a size or a row. If a figure is refused, th
 
 What the outlines mean: a circle is computed by the network, a square is a number that the network does not give, a box holds words. A pale ground lies under blocks that something goes into together, a bracket under blocks that are used together.
 
+A small network can also show its numbers on its lines and who trains what:
+
+| Field | What it does |
+|---|---|
+| `Link.words` | A string or a tuple of `Words`. On weights it stands on the line, between two blocks of one node each; the library finds the place or refuses. Pieces keep their own colours |
+| `Link.colour`, `Link.used` | The colour of a line or an arrow; `used=False` draws it pale and dashed |
+| `Link.new`, `Block.new` | A highlight behind the one thing in which a network differs from the one beside it |
+| `Network.training` | A table under the network, one `Trained(part, rows, step)` a line. The step column appears where a network of the figure has more than one step |
+
+`draw` refuses two networks that differ only in colours, titles, names of blocks or footers (`refuse_twins`, which can also be called over the figures of a whole note).
+
 ## Results
 
 ```python
