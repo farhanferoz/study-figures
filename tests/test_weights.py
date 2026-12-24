@@ -1,4 +1,4 @@
-"""Words, colours and dashes on the lines between nodes, the mark of what differs, the table of who trains what."""
+"""Words, colours and dashes on the lines between nodes, the mark of what differs, the table of who trains what, and two networks that are drawn the same."""
 
 import dataclasses
 import itertools
@@ -7,7 +7,7 @@ import matplotlib.colors
 import matplotlib.pyplot as plt
 import pytest
 
-from study_figures.architecture import draw
+from study_figures.architecture import draw, refuse_twins
 from study_figures.checks import FigureError, check
 from study_figures.look import Look
 from study_figures.network import Block, Cell, Kind, Link, Network, Shape, Trained, Words
@@ -143,6 +143,38 @@ def test_tables_of_unequal_length_keep_the_figure_readable() -> None:
 def test_a_step_before_the_first_is_refused() -> None:
     with pytest.raises(FigureError, match="count the steps from 1"):
         Trained(Words("node 1"), Words("all rows"), 0)
+
+
+def renamed(network: Network) -> Network:
+    """The same drawing under other block names, title, colours and footer, with a mark."""
+    blocks = tuple(dataclasses.replace(b, name=b.name + "'", cells=tuple(dataclasses.replace(c, colour=ORANGE) for c in b.cells)) for b in network.blocks)
+    links = tuple(dataclasses.replace(k, start=k.start + "'", end=k.end + "'", colour=BLUE, new=bool(k.words)) for k in network.links)
+    return Network("another title", blocks, links, footer=(Words("another footer"),), training=network.training)
+
+
+def test_networks_that_differ_only_in_colours_titles_names_or_footer_are_refused() -> None:
+    plain = two_by_two(training=trained(1))
+    with pytest.raises(FigureError, match="'two by two' and 'another title'"):
+        refuse_twins([plain, renamed(plain)], LOOK)
+    with pytest.raises(FigureError, match="drawn the same"):
+        draw([plain, renamed(plain)], "twins", LOOK)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda n: with_link(n, 0, words="1.5"),
+        lambda n: with_link(n, 1, used=True),
+        lambda n: with_link(n, 0, strong=True),
+        lambda n: dataclasses.replace(n, links=n.links[:3]),
+        lambda n: dataclasses.replace(n, blocks=(node("one", "2.5", "node 1"), *n.blocks[1:])),
+        lambda n: dataclasses.replace(n, blocks=(node("one", "2.0", "A's node"), *n.blocks[1:])),
+        lambda n: dataclasses.replace(n, training=trained(2)),
+    ],
+)
+def test_a_difference_a_reader_can_see_is_no_twin(change) -> None:
+    plain = two_by_two(training=trained(1))
+    refuse_twins([plain, dataclasses.replace(change(plain), title="other")], LOOK)
 
 
 def test_a_line_through_the_words_beside_a_node_is_refused() -> None:

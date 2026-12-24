@@ -1,11 +1,12 @@
 """Architectures of networks side by side: ``draw`` puts a description (``network``) on the page at the places worked out for it (``placing``).
 
-Under a network with a ``training`` stands the table of who trains what.
+Under a network with a ``training`` stands the table of who trains what. ``refuse_twins`` refuses two networks that are drawn the same.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import itertools
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
 
 import matplotlib.pyplot as plt
@@ -17,7 +18,7 @@ from matplotlib.patches import Circle, FancyBboxPatch
 from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Block, Kind, Link, Network, Shape, Words
-from study_figures.placing import Placed, Rect, place
+from study_figures.placing import Placed, Rect, place, rows_of
 from study_figures.words import POINTS, Ruler, put
 
 SMALL = 0.2  # of half a node: a rounded corner, and each of the three dots that stand for the nodes left out
@@ -182,12 +183,46 @@ def _wide(widths: Sequence[float], look: Look) -> float:
     return sum(widths) + look.strip_columns_in * max(len(widths) - 1, 0)
 
 
+def _drawing(network: Network, look: Look) -> Hashable:
+    """What a network's picture shows, without its colours, emphasis of ground, title, footer and the names of its blocks."""
+    rows = rows_of([network])
+    blocks = sorted(network.blocks, key=lambda b: rows[b.name])  # stable: within a row they stand in the order given
+    at = {b.name: i for i, b in enumerate(blocks)}
+
+    def said(words: Sequence[Words]) -> tuple[tuple[str, bool, float | None], ...]:
+        return tuple((w.text, w.bold, w.size) for w in words)
+
+    def end(name: str) -> tuple[bool, tuple[int, ...]]:
+        return name not in at, tuple(sorted(at[m] for m in network.members(name)))
+
+    return (
+        tuple((rows[b.name], b.shape, tuple(c.text for c in b.cells), min(b.count or 0, look.nodes_drawn), (b.count or 0) > look.nodes_drawn, said(b.words)) for b in blocks),
+        tuple(sorted((end(k.start), end(k.end), k.kind, " ".join(w.text for w in k.pieces()), k.used, k.strong) for k in network.links)),
+        tuple(sorted(end(f.name)[1] for f in network.frames)),
+        tuple((t.part.text, t.rows.text, t.step) for t in network.training),
+    )
+
+
+def refuse_twins(networks: Sequence[Network], look: Look | None = None) -> None:
+    """Refuses two networks whose pictures differ only in colours, title, names of blocks or footer: a reader sees the same drawing twice.
+
+    Raises:
+        FigureError: naming the two by title.
+    """
+    look = look or Look.load()
+    drawings = [(network.title, _drawing(network, look)) for network in networks]
+    twins = [f"{one!r} and {other!r}" for (one, a), (other, b) in itertools.combinations(drawings, 2) if a == b]
+    if twins:
+        raise FigureError(f"drawn the same but for colours, title or footer: {'; '.join(twins)}. Draw what differs: a number, a line, a step, or leave one out.")
+
+
 @in_its_fonts
 def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequence[Words]] = (), foot: Sequence[Words] = ()) -> Figure:
     """The networks side by side under a title; ``key`` holds lines of words that say what colours and shapes mean, ``foot`` lines under everything.
 
     Raises:
-        FigureError: a network cannot be drawn cleanly (``place``), they are wider than the page together, or the foot is too long to be read.
+        FigureError: a network cannot be drawn cleanly (``place``), two are drawn the same (``refuse_twins``),
+            they are wider than the page together, or the foot is too long to be read.
     """
     refuse_long_foot(foot, look)
     placed = place(networks, look)
@@ -203,6 +238,7 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
     if free < 0:
         named = ", ".join(f"{p.network.title!r} {w:.1f}" for p, w in zip(placed, widths, strict=True))
         raise FigureError(f"the networks are {-free:.1f} inches wider than the page together ({named}): shorten the words of the widest row, or draw fewer.")
+    refuse_twins(networks, look)
     heading, headline = Words("", bold=True, size=look.heading_size), Words(title, bold=True, size=look.title_size)
     top = look.gap_in + ruler.height(headline) + sum(ruler.line_height(line) for line in key) + look.gap_in
     first = top + ruler.height(heading) + look.gap_in
