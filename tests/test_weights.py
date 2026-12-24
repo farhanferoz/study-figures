@@ -62,6 +62,24 @@ def test_pieces_stand_beside_each_other_in_their_colours_and_the_figure_passes_t
     assert common.get_position()[1] == own.get_position()[1]
 
 
+def test_stacked_pieces_stand_one_under_the_other_and_take_less_room_sideways() -> None:
+    look = dataclasses.replace(LOOK, pieces_stacked=True)
+    beside, stacked = (place([two_by_two()], each)[0].labels for each in (LOOK, look))
+    assert beside is not None
+    assert stacked is not None
+    link = two_by_two().links[0]
+    assert stacked[link].right - stacked[link].left < beside[link].right - beside[link].left
+    fig = draw([two_by_two()], "words on lines", look)
+    texts = {t.get_text(): t for t in fig.axes[0].texts}
+    (x, y), (under_x, under_y) = texts["1.0"].get_position(), texts["+ 0.5"].get_position()
+    fig.set_dpi(look.dpi)
+    fig.canvas.draw()
+    check(fig, look)
+    plt.close(fig)
+    assert x == under_x
+    assert abs(under_y - y) > look.pad_in
+
+
 def test_words_that_have_no_clean_place_are_refused() -> None:
     with pytest.raises(FigureError, match="no clean place for the words on the lines"):
         place([with_link(two_by_two(), 0, words="a sentence far too long to stand on a line between two nodes")], LOOK)

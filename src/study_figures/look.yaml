@@ -39,6 +39,7 @@ edge_width: 1.7         # around a number or a box; an empty node has half
 labelled_in: 1.1        # inches between two rows joined by weights that carry words
 label_places: [0.5, 0.35, 0.65, 0.25, 0.75, 0.2, 0.8]  # where on its line the words can stand, from its start (0) to its end (1); the first is preferred
 piece_gap_in: 0.05      # between the pieces of words that stand beside each other on a line
+pieces_stacked: false   # true: the pieces on a weight line stand one under the other, so that two lines into one result can carry words at one height
 coloured_width: 1.6     # points, a line with a colour of its own, or one not used: its colour or dashes must be seen
 unused: "#b4b8bf"       # a line that is not used: pale
 unused_dash: [3.0, 2.5] # and dashed: points drawn, points left out

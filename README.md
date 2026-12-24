@@ -52,6 +52,8 @@ A small network can also show its numbers on its lines and who trains what:
 | `Link.new`, `Block.new` | A highlight behind the one thing in which a network differs from the one beside it |
 | `Network.training` | A table under the network, one `Trained(part, rows, step)` a line. The step column appears where a network of the figure has more than one step |
 
+Where two lines into one block leave no room for their words beside each other, the look's `pieces_stacked: true` stands the pieces of one line under each other.
+
 `draw` refuses two networks that differ only in colours, titles, names of blocks or footers (`refuse_twins`, which can also be called over the figures of a whole note).
 
 ## Results
@@ -74,7 +76,7 @@ The same form serves every comparison with something known, so a reader learns i
 ## Install
 
 ```bash
-uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.3.1"
+uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.4.0"
 ```
 
 Python 3.12 or later. Tests: `pytest tests`.

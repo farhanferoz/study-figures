@@ -55,6 +55,7 @@ class Look:
     coloured_width: float
     label_places: tuple[float, ...]
     piece_gap_in: float
+    pieces_stacked: bool
     unused: str
     unused_dash: tuple[float, ...]
     highlight: str

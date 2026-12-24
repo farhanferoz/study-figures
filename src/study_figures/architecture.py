@@ -41,11 +41,11 @@ class _Pen:
         colour, weight = words.colour or look.ink, "bold" if words.bold else "normal"
         self.ax.text(x, y, words.text, fontsize=self.ruler.size(words), color=colour, weight=weight, ha=ha, va="center", zorder=5, **box)
 
-    def lines(self, x: float, top: float, lines: Sequence[Words], ha: str = "center") -> float:
+    def lines(self, x: float, top: float, lines: Sequence[Words], ha: str = "center", ground: str | None = None) -> float:
         """Lines under each other from ``top``; returns where they end."""
         for words in lines:
             high = self.ruler.height(words)
-            self.words(x, top + high / 2, words, ha)
+            self.words(x, top + high / 2, words, ha, ground)
             top += high
         return top
 
@@ -132,6 +132,9 @@ class _Pen:
             self.ax.plot(*np.array(ends).T, color=colour, lw=width, ls=dashes, zorder=1)
         if link.words and placed.labels:
             rect, ground = placed.labels[link], look.highlight if link.new else look.paper
+            if look.pieces_stacked:
+                self.lines(rect.centre, rect.top, link.pieces(), ground=ground)
+                return
             left = rect.left + look.pad_in / 2
             for words in link.pieces():
                 self.words(left, (rect.top + rect.bottom) / 2, words, "left", ground)

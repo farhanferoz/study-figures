@@ -194,8 +194,12 @@ class Placed:
     def _along_line(self, link: Link) -> list[Rect]:
         """The places the words of a line can take, the best first: centred on it."""
         ruler, pieces = Ruler(self.look), link.pieces()
-        wide = sum(ruler.width(w) for w in pieces) + self.look.piece_gap_in * (len(pieces) - 1) + self.look.pad_in
-        high = ruler.line_height(pieces)
+        widths = [ruler.width(w) for w in pieces]
+        if self.look.pieces_stacked:
+            wide, high = max(widths) + self.look.pad_in, sum(ruler.height(w) for w in pieces)
+        else:
+            wide = sum(widths) + self.look.piece_gap_in * (len(pieces) - 1) + self.look.pad_in
+            high = ruler.line_height(pieces)
         a, b = self.segments(link)[0]
         centres = [a + share * (b - a) for share in self.look.label_places]
         return [Rect(float(x) - wide / 2, float(y) - high / 2, float(x) + wide / 2, float(y) + high / 2) for x, y in centres]
@@ -289,7 +293,8 @@ class Placed:
         found = []
         if self.labels is None:
             named = ", ".join(f"{k.start} to {k.end}" for k in self.labelled)
-            found.append(f"no clean place for the words on the lines {named}: shorten them, give these rows more room (labelled_in) or set the blocks in another order")
+            mend = "shorten them, give these rows more room (labelled_in), stack their pieces (pieces_stacked) or set the blocks in another order"
+            found.append(f"no clean place for the words on the lines {named}: {mend}")
         worded = [b.name for b in self.network.blocks if b.words and self.network.leaves_weights(b.name)]
         lines = [path for k in self.network.links for path in self._traced(k)]
         crossed = [name for name in worded if any(_crosses(p, self.beside(name)) for p in lines)]
