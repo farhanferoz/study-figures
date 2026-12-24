@@ -289,13 +289,13 @@ def test_a_range_is_named_in_the_colour_of_its_curves_and_in_grey_where_they_dif
 
 
 def test_curves_named_where_they_run_stand_clear_of_every_line_and_of_each_other() -> None:
-    rise = np.linspace(0, 1, 11)
+    rise, bars = np.linspace(0, 1, 11), np.full(11, 0.02)
     curves = (
-        Curve("the upper of the two", rise + 0.5, LOOK.series[0], mark=Mark.DOTTED_LINE),
-        Curve("the lower of the two", rise, LOOK.series[1], mark=Mark.DOTTED_LINE, dashed=True),
+        Curve("the upper of the two", rise + 0.5, LOOK.series[0], deviation=bars, mark=Mark.DOTTED_LINE),
+        Curve("the lower of the two", rise, LOOK.series[1], deviation=bars, mark=Mark.DOTTED_LINE, dashed=True),
     )
     rows = [Row("error", (Panel("one", curves), Panel("two", curves)))]
-    fig = draw(np.arange(11.0), rows, "a title", LOOK, "input x", level=Level(0.6, "a level"), names_beside=True)
+    fig = draw(np.arange(11.0), rows, "a title", LOOK, "input x", level=Level(0.6, "a level"), names_beside=True, bars_at=np.arange(11.0))  # its own bars take no name's place
     check(fig, LOOK)
     assert not [t for t in fig.texts if "of the two" in t.get_text()], "named at the curves, not under the title as well"
     for ax in fig.axes:

@@ -147,7 +147,7 @@ def uneven_faults(fig: Figure) -> list[str]:
     """Each colour that is a plain curve in one panel and has dots in another panel on the same axes: a reader looks for what the dots mean there.
 
     On the same axes: the two share an axis, or both axes have the same names. Three of ten panels had dots, where values had been left out; three
-    readers and the owner asked why (autocast, 2026-12-24).
+    readers asked why.
     """
     found: dict[str, tuple[dict[str, None], dict[str, None]]] = {}  # for each colour the panels where it is plain and where it has dots, each once
     for one, other in itertools.combinations(_with_scales(fig), 2):

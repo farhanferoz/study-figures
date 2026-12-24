@@ -238,7 +238,9 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
             ax.plot(x, curve.values, color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3, marker=_marker(curve.mark), ls=style, gid=curve.name)
         if curve.deviation is not None:
             at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
-            ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
+            bars = ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
+            for cap in bars.lines[1]:
+                cap.set_gid(curve.name)  # the ends of its bars are its own: its name may stand as close to them as to the curve
         if curve.exact is not None:
             ax.plot(x[order], curve.exact[order], color=look.ink, lw=look.exact_width, ls=DASHES, zorder=4)
         if marked is not None and curve.mark not in (Mark.CLOUD, Mark.RANGE):
