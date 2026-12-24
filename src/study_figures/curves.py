@@ -47,6 +47,14 @@ class Mark(StrEnum):
 HAS_DOTS = (Mark.DOTTED_LINE, Mark.DOTS)
 
 
+class Spread(StrEnum):
+    """How the places stand along the axis. An even one squeezes a steep start into an upright line; the other two spread it."""
+
+    EVEN = "even"
+    ROOT = "square root"  # from 0 on
+    LOG = "logarithm"  # above 0
+
+
 @dataclass(frozen=True)
 class Curve:
     """Values along the shared input, or at the curve's own places ``along`` (nan: not drawn there).
@@ -373,6 +381,29 @@ def _ends(x: np.ndarray, panels: Sequence[Panel]) -> tuple[float, float]:
     return float(np.nanmin(places)), float(np.nanmax(places))
 
 
+def _dots_apart(ax: Axes, curves: Sequence[Curve], shared: np.ndarray, look: Look) -> None:
+    """A small dot on each value of a line that stands apart from both neighbours, where an uneven axis draws the steps wide: what lies between is not measured."""
+    room = 2 * look.cloud_dot / POINTS * ax.figure.dpi  # two dots' width
+    for curve in curves:
+        if curve.mark is not Mark.LINE:
+            continue
+        x = shared if curve.along is None else curve.along
+        steps = np.hypot(*np.diff(ax.transData.transform(np.column_stack([x, curve.values])), axis=0).T)
+        alone = np.minimum(np.concatenate([[np.inf], steps]), np.concatenate([steps, [np.inf]])) > room
+        ax.plot(x[alone], curve.values[alone], "o", ms=look.cloud_dot, color=curve.colour, zorder=3, clip_on=False)
+
+
+def _spread_out(ax: Axes, first: float, last: float, spread: Spread) -> None:
+    """The axis along from ``first`` to ``last``, spread as a square root or a logarithm."""
+    if first < 0 or (spread is Spread.LOG and first == 0):
+        raise FigureError(f"an axis spread as a {spread} has no place for {first:g}: leave it out, or choose another spread (0 stands on a square root's).")
+    if spread is Spread.LOG:
+        ax.set_xscale("log")
+    else:
+        ax.set_xscale("function", functions=(lambda places: np.sqrt(np.clip(places, 0, None)), np.square))
+    ax.set_xlim(first, last)
+
+
 @in_its_fonts
 def draw(
     x: np.ndarray,
@@ -390,6 +421,7 @@ def draw(
     named: Mapping[float, str] | None = None,
     names_beside: bool = False,
     bars_at: Sequence[float] = (),
+    spread: Spread = Spread.EVEN,
 ) -> Figure:
     """The panels under a title and the names of the curves: a row for each quantity, on one scale.
 
@@ -397,10 +429,12 @@ def draw(
     ``diagonal``: what it means that the value equals its place along the axis; both axes then have one scale, and the line where they are equal is drawn.
     ``foot``: lines of words below the panels. ``one_scale_up``: rows of the same quantity share their scale too, so that they can be held against each other.
     ``named``: names of places along the axis, shown there instead of numbers. ``names_beside``: each curve is named where it runs, in every panel, and not under the title.
-    ``bars_at``: places along the axis where the curves that have a deviation get their error bars.
+    ``bars_at``: places along the axis where the curves that have a deviation get their error bars. ``spread``: how the places stand along
+    the axis; ``along`` says so if they do not stand evenly.
 
     Raises:
-        FigureError: the rows differ in their number of panels, a panel has no curve, bands stand without words for them (or the words without a band), one mark stands
+        FigureError: a place cannot stand on an axis of this ``spread``, or the diagonal stands on an uneven one;
+            the rows differ in their number of panels, a panel has no curve, bands stand without words for them (or the words without a band), one mark stands
             for two parts, exact curves, which are dashed too, stand beside the diagonal, or the foot is too long to be read.
     """
     if len({len(row.panels) for row in rows}) != 1 or not rows[0].panels:
@@ -410,6 +444,8 @@ def draw(
         raise FigureError(f"the panels {empty} have no curve: give each at least one, or leave the panel out.")
     if any(curve.band is not None for curve in curves) != bool(band):
         raise FigureError("bands need words that say what they are, and words need a band: give both `band` and the curves' bands, or neither.")
+    if diagonal and spread is not Spread.EVEN:
+        raise FigureError("the line where both axes are equal is straight on even axes only: leave out the diagonal or the spread.")
     if diagonal and any(curve.exact is not None for curve in curves):
         raise FigureError("exact curves and the diagonal are both dashed, so a reader could not tell them apart: leave one of them out.")
     parts = {(curve.mark, curve.part) for curve in curves if curve.part}
@@ -447,7 +483,10 @@ def draw(
                 along_here = [panel] if row.own_scales else one_scale
                 first, last = _ends(x, along_here)
                 spare = (last - first) * plt.rcParams["axes.xmargin"] if any(of.gap or curve.mark in HAS_DOTS for of in along_here for curve in of.curves) else 0.0  # no dot is cut
-                ax.set_xlim(first - spare, last + spare)
+                if spread is Spread.EVEN:
+                    ax.set_xlim(first - spare, last + spare)
+                else:
+                    _spread_out(ax, first, last, spread)
             if named is not None:
                 ax.set_xticks(list(named), list(named.values()))
             if panel.along or row is rows[-1]:
@@ -483,4 +522,6 @@ def draw(
                 _name_gap(ax, panel.gap, look)
             if names_beside:
                 _names_beside(ax, panel, look)
+            if spread is not Spread.EVEN:
+                _dots_apart(ax, panel.curves, x, look)
     return fig

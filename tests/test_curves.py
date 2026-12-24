@@ -9,7 +9,7 @@ from matplotlib.colors import to_hex
 
 from study_figures import results
 from study_figures.checks import FigureError, check
-from study_figures.curves import Curve, Gap, Level, Mark, Marked, Panel, Row, draw, table
+from study_figures.curves import Curve, Gap, Level, Mark, Marked, Panel, Row, Spread, draw, table
 from study_figures.look import Look
 from study_figures.network import Words
 
@@ -326,3 +326,18 @@ def test_error_bars_stand_where_they_are_asked_for() -> None:
         counts.append([len(bars.get_segments()) for bars in fig.axes[0].collections])
         plt.close(fig)
     assert counts == [[0], [2]]
+
+
+@pytest.mark.parametrize(("spread", "first", "middle"), [(Spread.EVEN, 0, 0.25), (Spread.ROOT, 0, 0.5), (Spread.LOG, 1, np.log(50) / np.log(200))])
+def test_a_steep_start_can_be_spread_along_the_axis(spread: Spread, first: int, middle: float) -> None:
+    """The place 50 of 200 stands where the spread puts it; a place that an axis cannot hold is refused."""
+    places = np.arange(first, 201)
+    row = Row("gain", (Panel("one", (Curve("model", 1 - np.exp(-places / 20), LOOK.series[0]),)),))
+    fig = draw(places, [row], "a title", LOOK, "patterns", spread=spread)
+    check(fig, LOOK)
+    ax = fig.axes[0]
+    assert ax.transAxes.inverted().transform(ax.transData.transform((50, 0)))[0] == pytest.approx(middle, abs=0.01)
+    plt.close(fig)
+    if spread is not Spread.EVEN:
+        with pytest.raises(FigureError, match="has no place for"):
+            draw(places - 1.0 - first, [row], "a title", LOOK, "patterns", spread=spread)

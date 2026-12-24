@@ -12,13 +12,16 @@ from typing import TYPE_CHECKING
 import dartwork_mpl
 import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.patches import Patch
 from matplotlib.text import Text
+from matplotlib.transforms import Bbox
 
 from study_figures.look import Look, in_its_fonts
 
 if TYPE_CHECKING:
     from study_figures.network import Words
 
+POINTS = 72.0  # in an inch
 SLACK_PX = 1.5  # pixels two boxes may share: their own padding
 NOTHING_DRAWN = ("None", "none", " ", "", None)  # matplotlib's names for no line and for no marker
 
@@ -81,39 +84,83 @@ def text_faults(fig: Figure, smallest: float = 0.0, page_width_in: float | None 
 
 
 def gap_faults(fig: Figure, longest_in: float, times_usual: float) -> list[str]:
-    """Each curve that runs straight over a gap in its values, with no mark on them: there it reads as measured, and nothing was.
+    """Each curve that runs straight over a gap in its values, with no dot at both ends of it: there it reads as measured, and nothing was.
 
     A gap: a step on the page of more than ``longest_in`` inches and more than ``times_usual`` times the curve's middle step. Values far apart everywhere are no gap.
     """
     fig.canvas.draw()
     faults = []
     for ax in fig.axes:
+        dotted = [line for line in ax.lines if line.get_visible() and line.get_marker() not in NOTHING_DRAWN and line.get_transform() == ax.transData]
+        dots = [ax.transData.transform(line.get_xydata()) for line in dotted]
         for line in ax.lines:
             values = np.asarray(line.get_xydata(), dtype=float)
             if not line.get_visible() or line.get_linestyle() in NOTHING_DRAWN or line.get_marker() not in NOTHING_DRAWN or line.get_transform() != ax.transData:
                 continue
-            steps = np.hypot(*np.diff(ax.transData.transform(values), axis=0).T) / fig.dpi
+            seen = np.clip(ax.transData.transform(values), ax.bbox.min, ax.bbox.max)  # what leaves the panel is not on the page
+            steps = np.hypot(*np.diff(seen, axis=0).T) / fig.dpi
             if not np.isfinite(steps).any():
                 continue
+            usual = float(np.nanmedian(steps))
+            if dots:
+                marked = np.array([np.nanmin(np.hypot(*(np.concatenate(dots) - place).T)) < SLACK_PX for place in ax.transData.transform(values)])
+                steps = np.where(marked[:-1] & marked[1:], 0.0, steps)
             at = int(np.nanargmax(steps))
-            if steps[at] > max(longest_in, times_usual * float(np.nanmedian(steps))):
+            if steps[at] > max(longest_in, times_usual * usual):
                 faults.append(
                     f"a line over a gap: panel {ax.get_title() or ax.get_title('left')!r} has no value between {values[at, 0]:g} and {values[at + 1, 0]:g}, "
-                    f"but a straight line of {steps[at]:.1f} inches: mark every value with a dot, leave the gap open, add the missing values, or choose an axis that spreads them."
+                    f"but a straight line of {steps[at]:.1f} inches: give the values beside it dots, leave it open, add the missing values, or choose an axis that spreads them."
                 )
+    return faults
+
+
+def band_faults(fig: Figure, touching: float) -> list[str]:
+    """Each curve whose dots run into each other, so that it is a thick band and its small steps are lost.
+
+    A curve: values in order along the panel, so a cloud of single rows is none. ``touching``: the share of neighbours that may lie closer than a dot is wide.
+    """
+    fig.canvas.draw()
+    faults = []
+    for ax in fig.axes:
+        for line in ax.lines:
+            values = np.asarray(line.get_xydata(), dtype=float)
+            if not line.get_visible() or line.get_marker() in NOTHING_DRAWN or line.get_transform() != ax.transData or not (np.diff(values[:, 0]) > 0).all():
+                continue
+            steps = np.hypot(*np.diff(ax.transData.transform(values), axis=0).T) / fig.dpi * POINTS
+            if steps.size and float((steps < line.get_markersize()).mean()) > touching:
+                faults.append(
+                    f"dots run into a thick band: panel {ax.get_title() or ax.get_title('left')!r}, {len(values)} dots of {line.get_markersize():g} points: "
+                    "draw a thin line, with dots only where values stand apart."
+                )
+    return faults
+
+
+def cover_faults(fig: Figure) -> list[str]:
+    """Each picture under a filled box of the figure itself, which is drawn over the panels unless it is put behind them."""
+    faults = []
+    for ax in fig.axes:
+        frame = ax.get_window_extent()
+        for box in fig.patches + [artist for artist in fig.artists if isinstance(artist, Patch)]:
+            if not ax.images or not box.get_visible() or not box.get_fill() or box.get_facecolor()[3] == 0 or box.get_zorder() < ax.get_zorder():
+                continue
+            shared = Bbox.intersection(frame, box.get_window_extent())
+            if shared is not None and shared.width * shared.height > frame.width * frame.height / 2:
+                faults.append(f"a box covers the picture of the panel at {np.round(ax.get_position().bounds, 2).tolist()}: give the box a zorder below 0.")
     return faults
 
 
 @in_its_fonts
 def check(fig: Figure, look: Look) -> None:
-    """Refuses a figure with a fault in its text, with a line over a gap in its values, or with one that dartwork-mpl's checker names (but for ``look.not_refused``).
+    """Refuses a figure with a fault in its text, a line over a gap in its values, dots that run into a band or a box over a picture.
+
+    And one with a fault that dartwork-mpl's checker names (but for ``look.not_refused``).
 
     Raises:
         FigureError: naming each fault.
     """
     fig.set_dpi(look.dpi)  # as it is written: a figure made outside the look's fonts has another one
     faults = text_faults(fig, look.smallest_text, look.page_width_in, look.edge_in)
-    faults += gap_faults(fig, look.longest_gap_in, look.gap_times_usual)
+    faults += gap_faults(fig, look.longest_gap_in, look.gap_times_usual) + band_faults(fig, look.dots_touching) + cover_faults(fig)
     found = dartwork_mpl.check(fig)
     faults += [str(finding) for finding in found.items if finding.rule not in look.not_refused]
     faults += [f"could not be checked: {rule}" for rule in found.skipped]

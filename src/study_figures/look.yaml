@@ -9,6 +9,7 @@ text_size: 10.5
 smallest_text: 9.9      # points on the page; smaller text is refused
 longest_gap_in: 0.5     # inches a curve may run straight between two values, where its other steps are far shorter and no dot marks the values
 gap_times_usual: 4.0    # how many times the curve's middle step is far longer: a gap in the values
+dots_touching: 0.2      # share of a curve's neighbouring dots that may touch; more make it a thick band
 foot_lines: 2           # lines of small print under a figure; more are not read, so they are refused
 ink: "#1a1a1a"          # words, arrows, the exact curves
 paper: "#ffffff"        # the ground of the picture, and inside nodes and boxes

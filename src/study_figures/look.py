@@ -31,6 +31,7 @@ class Look:
     smallest_text: float
     longest_gap_in: float
     gap_times_usual: float
+    dots_touching: float
     foot_lines: int
     ink: str
     paper: str
