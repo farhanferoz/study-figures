@@ -4,11 +4,12 @@ Two numbers for the same thing (stated and real coverage, the errors of two meth
 
 The difference of two curves can be the thing a figure is about (what one error is lower than another): it is drawn at each place, and the two curves are named where they run.
 
-The caller gives values and names, never a place. All other names stand once, in their colours, in a line under the title.
+The caller gives values and names, never a place. All other names stand once, in their colours, in a line under the title, or each at its curve (``names_beside``).
 """
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -19,8 +20,9 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
+from matplotlib.lines import AxLine, Line2D
 from matplotlib.patches import Patch
+from matplotlib.transforms import Bbox
 
 from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.look import Look, in_its_fonts
@@ -28,6 +30,8 @@ from study_figures.network import Words
 from study_figures.words import LINE_HEIGHT, POINTS, Ruler, put
 
 DASHES = (0, (4, 2))  # of an exact curve
+CURVE_DASHES = (0, (2.2, 1.1))  # of a curve that is dashed itself, in widths of its line: shorter than an exact one's
+PIXELS_APART = 2.0  # between two places at which a line is looked at
 
 
 class Mark(StrEnum):
@@ -63,6 +67,7 @@ class Curve:
     along: np.ndarray | None = None
     mark: Mark = Mark.LINE
     part: str = ""
+    dashed: bool = False  # its line: a second difference beside the colour, for a reader who cannot tell the colours apart
 
     def __post_init__(self) -> None:
         """Refuses parts of different lengths."""
@@ -221,7 +226,8 @@ def draw_panel(ax: Axes, shared: np.ndarray, panel: Panel, marked: Marked | None
         if curve.mark is Mark.CLOUD:
             ax.plot(x, curve.values, "o", color=curve.colour, ms=look.cloud_dot, mew=0, alpha=look.cloud_shade, zorder=2)
         else:
-            ax.plot(x, curve.values, color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3, marker=_marker(curve.mark), ls=_line(curve.mark))
+            style = CURVE_DASHES if curve.dashed and _line(curve.mark) else _line(curve.mark)
+            ax.plot(x, curve.values, color=curve.colour, lw=look.curve_width, ms=look.dot_size, zorder=3, marker=_marker(curve.mark), ls=style, gid=curve.name)
         if curve.deviation is not None:
             at = [int(np.argmin(np.abs(x - place))) for place in bars_at]
             ax.errorbar(x[at], curve.values[at], yerr=curve.deviation[at], fmt="none", ecolor=curve.colour, elinewidth=look.arrow_width, capsize=look.dot_size / 2, zorder=3)
@@ -274,6 +280,64 @@ def _named_above(rows: Sequence[Row]) -> dict[str, str]:
     }
 
 
+def _paths(ax: Axes) -> list[tuple[str | None, np.ndarray]]:
+    """Every line of a panel, with the name of its curve if it is one, as places on the page, in pixels, close enough to each other that no word fits between two."""
+    found = []
+    for line in ax.lines:
+        ends = np.array(ax.get_xlim())
+        xy = np.column_stack([ends, ends]) if isinstance(line, AxLine) else line.get_xydata()  # the only such line is the diagonal
+        placed = (ax.transData if isinstance(line, AxLine) else line.get_transform()).transform(np.asarray(xy, dtype=float))
+        placed = placed[np.isfinite(placed).all(axis=1)]
+        if len(placed) > 1:
+            steps = [np.linspace(a, b, max(int(np.linalg.norm(b - a) / PIXELS_APART), 2)) for a, b in itertools.pairwise(placed)]
+            placed = np.concatenate(steps)
+        found.append((line.get_gid(), placed))
+    return found
+
+
+def _away(box: Bbox, path: np.ndarray) -> float:
+    """How far a line stays from a box, in pixels; 0: it runs through it."""
+    outside = np.maximum(np.maximum(np.array([box.x0, box.y0]) - path, path - np.array([box.x1, box.y1])), 0.0)
+    return float(np.linalg.norm(outside, axis=1).min()) if len(path) else np.inf
+
+
+def _names_beside(ax: Axes, panel: Panel, look: Look) -> None:
+    """Each curve's name just above or below it, in its colour, where the other lines and words of the panel are farthest. The scale is settled.
+
+    Raises:
+        FigureError: a name has no free place at its curve.
+    """
+    pad, frame = look.pad_in * ax.figure.dpi, ax.get_window_extent()
+    taken, paths = [words.get_window_extent() for words in ax.texts], _paths(ax)
+    start = (ax.get_xlim()[0], ax.get_ylim()[0])
+    for curve in panel.curves:
+        if curve.mark is Mark.RANGE:
+            continue
+        words = ax.text(*start, curve.name, color=curve.colour, weight="bold", fontsize=look.text_size, ha="center", va="center", zorder=5)
+        size = words.get_window_extent()
+        own = next(path for name, path in paths if name == curve.name)
+        best, place = 0.0, None
+        for share, side in itertools.product(look.name_places, (1, -1)):
+            x = frame.x0 + share * frame.width
+            near = own[np.abs(own[:, 0] - x) <= size.width / 2, 1]
+            if not len(near):
+                continue
+            y = (near.max() if side > 0 else near.min()) + side * (pad + size.height / 2)
+            box = Bbox.from_bounds(x - size.width / 2, y - size.height / 2, size.width, size.height)
+            if box.x0 < frame.x0 or box.x1 > frame.x1 or box.y0 < frame.y0 or box.y1 > frame.y1 or any(box.overlaps(other) for other in taken):
+                continue
+            free = min((_away(box, path) for name, path in paths if name != curve.name), default=np.inf)
+            if free > max(best, pad):
+                best, place = free, (x, y, box)
+        if place is None:
+            raise FigureError(
+                f"the name {curve.name!r} has no free place at its curve in the panel {panel.title!r}: shorten it, give the panel more height (panel_in), or name the curves above."
+            )
+        right, up = ax.transData.inverted().transform(place[:2])  # in the data's units, which hold at every resolution
+        words.set_position((float(right), float(up)))
+        taken.append(place[2])
+
+
 def _names(fig: Figure, colours: Mapping[str, str], top: float, look: Look) -> None:
     """The names in one centred line, each in its colour; ``top`` in inches from the upper edge."""
     texts = [fig.text(0, 1 - top / fig.get_figheight(), name, color=colour, weight="bold", fontsize=look.text_size, va="top") for name, colour in colours.items()]
@@ -324,13 +388,16 @@ def draw(
     foot: Sequence[Words] = (),
     one_scale_up: bool = False,
     named: Mapping[float, str] | None = None,
+    names_beside: bool = False,
+    bars_at: Sequence[float] = (),
 ) -> Figure:
     """The panels under a title and the names of the curves: a row for each quantity, on one scale.
 
     ``along``: what the axis along is. ``exact``: what the dashed curves are. ``level``: a value of the quantity marked across the panels. ``band``: what the bands are.
     ``diagonal``: what it means that the value equals its place along the axis; both axes then have one scale, and the line where they are equal is drawn.
     ``foot``: lines of words below the panels. ``one_scale_up``: rows of the same quantity share their scale too, so that they can be held against each other.
-    ``named``: names of places along the axis, shown there instead of numbers.
+    ``named``: names of places along the axis, shown there instead of numbers. ``names_beside``: each curve is named where it runs, in every panel, and not under the title.
+    ``bars_at``: places along the axis where the curves that have a deviation get their error bars.
 
     Raises:
         FigureError: the rows differ in their number of panels, a panel has no curve, bands stand without words for them (or the words without a band), one mark stands
@@ -350,7 +417,7 @@ def draw(
         raise FigureError(f"one mark stands for several parts, {sorted(part for _, part in parts)}: give each part a mark of its own.")
     columns = len(rows[0].panels)
     refuse_long_foot(foot, look)
-    line, names = LINE_HEIGHT / POINTS, _named_above(rows)
+    line, names = LINE_HEIGHT / POINTS, {} if names_beside else _named_above(rows)
     under_title = bool(names) + bool(parts or band or diagonal or marked is not None or level is not None or any(curve.exact is not None for curve in curves))
     head = look.gap_in * 1.5 + (look.title_size + under_title * look.text_size) * line
     below_panels = sum(Ruler(look).height(words) for words in foot) + (look.gap_in / 2 if foot else 0.0)
@@ -358,7 +425,7 @@ def draw(
     titles = {panel.title for panel in rows[0].panels}
     for row, places in zip(rows, axes, strict=True):
         for panel, ax in zip(row.panels, places, strict=True):
-            draw_panel(ax, x, panel, marked, look)
+            draw_panel(ax, x, panel, marked, look, bars_at)
             if row is rows[0] or panel.title not in titles:  # a column is named once
                 ax.set_title(panel.title, fontsize=look.heading_size, weight="bold", color=look.ink)
             if level is not None:
@@ -414,4 +481,6 @@ def draw(
         for panel, ax in zip(row.panels, places, strict=True):
             if panel.gap is not None:
                 _name_gap(ax, panel.gap, look)
+            if names_beside:
+                _names_beside(ax, panel, look)
     return fig

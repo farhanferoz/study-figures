@@ -51,6 +51,7 @@ panel_in: 2.6           # height of a panel
 curve_width: 2.6        # points
 exact_width: 1.4        # points, dashed, in ink
 dot_size: 7.0           # points, at the marked input
+name_places: [0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.88]  # where along a panel a curve's name can stand, if the curves are named where they run
 marked_width: 1.0       # points, the dotted line at the marked input
 band_shade: 0.18        # opacity of a band
 cloud_dot: 2.6          # points, one of many single rows

@@ -65,6 +65,7 @@ class Look:
     curve_width: float
     exact_width: float
     dot_size: float
+    name_places: tuple[float, ...]
     marked_width: float
     band_shade: float
     cloud_dot: float
@@ -106,7 +107,7 @@ class Look:
             if unknown := changed.keys() - settings.keys():
                 raise ValueError(f"{own} sets {sorted(unknown)}, which no look has; the settings are {sorted(settings)}.")
             settings |= changed
-        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "label_places", "unused_dash")})
+        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "label_places", "name_places", "unused_dash")})
 
 
 def in_its_fonts[**P, R](draws: Callable[P, R]) -> Callable[P, R]:
