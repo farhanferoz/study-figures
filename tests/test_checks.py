@@ -108,3 +108,24 @@ def test_words_are_measured_at_the_resolution_they_are_written_at() -> None:
     with pytest.raises(FigureError, match="cut off at the image's edge"):
         check(fig, LOOK)
     plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("places", "drawn", "refused"),
+    [
+        ([0, 50, 60, 70, 80, 90, 100], {}, True),
+        ([0, 50, 60, 70, 80, 90, 100], {"marker": "o"}, False),
+        (range(101), {}, False),
+    ],
+)
+def test_a_line_over_a_gap_in_the_values_is_refused_unless_they_are_marked(places, drawn, refused: bool) -> None:
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].plot(list(places), [min(place, 50) for place in places], **drawn)
+    fig.axes[0].set(xlabel="input", ylabel="output")
+    if refused:
+        with pytest.raises(FigureError, match="no value between 0 and 50"):
+            check(fig, LOOK)
+    else:
+        check(fig, LOOK)
+    plt.close(fig)

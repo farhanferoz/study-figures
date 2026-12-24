@@ -29,6 +29,8 @@ class Look:
     heading_size: float
     text_size: float
     smallest_text: float
+    longest_gap_in: float
+    gap_times_usual: float
     foot_lines: int
     ink: str
     paper: str

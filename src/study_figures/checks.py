@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import dartwork_mpl
+import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.text import Text
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from study_figures.network import Words
 
 SLACK_PX = 1.5  # pixels two boxes may share: their own padding
+NOTHING_DRAWN = ("None", "none", " ", "", None)  # matplotlib's names for no line and for no marker
 
 
 class FigureError(ValueError):
@@ -78,15 +80,40 @@ def text_faults(fig: Figure, smallest: float = 0.0, page_width_in: float | None 
     return faults
 
 
+def gap_faults(fig: Figure, longest_in: float, times_usual: float) -> list[str]:
+    """Each curve that runs straight over a gap in its values, with no mark on them: there it reads as measured, and nothing was.
+
+    A gap: a step on the page of more than ``longest_in`` inches and more than ``times_usual`` times the curve's middle step. Values far apart everywhere are no gap.
+    """
+    fig.canvas.draw()
+    faults = []
+    for ax in fig.axes:
+        for line in ax.lines:
+            values = np.asarray(line.get_xydata(), dtype=float)
+            if not line.get_visible() or line.get_linestyle() in NOTHING_DRAWN or line.get_marker() not in NOTHING_DRAWN or line.get_transform() != ax.transData:
+                continue
+            steps = np.hypot(*np.diff(ax.transData.transform(values), axis=0).T) / fig.dpi
+            if not np.isfinite(steps).any():
+                continue
+            at = int(np.nanargmax(steps))
+            if steps[at] > max(longest_in, times_usual * float(np.nanmedian(steps))):
+                faults.append(
+                    f"a line over a gap: panel {ax.get_title() or ax.get_title('left')!r} has no value between {values[at, 0]:g} and {values[at + 1, 0]:g}, "
+                    f"but a straight line of {steps[at]:.1f} inches: mark every value with a dot, leave the gap open, add the missing values, or choose an axis that spreads them."
+                )
+    return faults
+
+
 @in_its_fonts
 def check(fig: Figure, look: Look) -> None:
-    """Refuses a figure with a fault in its text, or with one that dartwork-mpl's checker names (but for ``look.not_refused``).
+    """Refuses a figure with a fault in its text, with a line over a gap in its values, or with one that dartwork-mpl's checker names (but for ``look.not_refused``).
 
     Raises:
         FigureError: naming each fault.
     """
     fig.set_dpi(look.dpi)  # as it is written: a figure made outside the look's fonts has another one
     faults = text_faults(fig, look.smallest_text, look.page_width_in, look.edge_in)
+    faults += gap_faults(fig, look.longest_gap_in, look.gap_times_usual)
     found = dartwork_mpl.check(fig)
     faults += [str(finding) for finding in found.items if finding.rule not in look.not_refused]
     faults += [f"could not be checked: {rule}" for rule in found.skipped]
