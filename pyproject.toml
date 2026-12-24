@@ -1,6 +1,6 @@
 [project]
 name = "study-figures"
-version = "0.3.0"
+version = "0.3.1"
 description = "Figures for research notes, described and never placed by hand: architectures of networks, curves beside the exact ones, results beside what would be right, checked before they are written"
 readme = "README.md"
 requires-python = ">=3.12"

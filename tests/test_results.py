@@ -27,8 +27,8 @@ def test_each_result_stands_at_its_value_joined_to_the_right_one_of_its_group() 
     ax = fig.axes[0]
     bars = [(bar.get_x(), bar.get_x() + bar.get_width(), bar.get_y() + bar.get_height() / 2) for bar in ax.patches]
     assert bars == [
-        pytest.approx(found) for found in [(0, 0.10, 1), (0, 0.20, 2), (0.5, 0.70, 4.5), (0.5, 0.60, 5.5), (0.5, 0.65, 6.5)]
-    ]  # the names of the groups stand at 0 and 3.5
+        pytest.approx(found) for found in [(0, 0.10, 1), (0, 0.20, 2), (0.5, 0.70, 5.25), (0.5, 0.60, 6.25), (0.5, 0.65, 7.25)]
+    ]  # the names of the groups stand at 0 and 4.25
     errors = [
         (*np.asarray(bar[2][0].get_segments()[0])[:, 0], bar[2][0].get_segments()[0][0][1])
         for bar in ax.containers
@@ -36,6 +36,11 @@ def test_each_result_stands_at_its_value_joined_to_the_right_one_of_its_group() 
     ]
     assert errors == [pytest.approx((end - 0.02, end + 0.02, row)) for _, end, row in bars]
     assert not [line for line in ax.lines if line.get_marker() == "o"]
+    (upper,) = ax.child_axes  # the axis under the first group; the panel's own stands under the last
+    fig.canvas.draw()
+    assert [tick.get_text() for tick in upper.get_xticklabels()] == [tick.get_text() for tick in ax.get_xticklabels()]
+    name = next(t for t in fig.texts if t.get_text() == "noisy").get_window_extent()
+    assert ax.transData.transform((0, 2.5))[1] > upper.get_xticklabels()[0].get_window_extent().y1 > upper.get_xticklabels()[0].get_window_extent().y0 > name.y1
     heights = {t.get_text(): t.get_position()[1] for t in fig.texts}
     assert heights["method 3"] == heights["0.65"]
     assert list(table(groups, [Column("error")])["value"]) == [0.10, 0.20, 0.70, 0.60, 0.65]

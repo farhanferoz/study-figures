@@ -58,12 +58,12 @@ figure = draw(groups, columns, "Method B wins where there is little noise", look
 save(figure, Path("error.png"), "Method B is better with little noise and worse with much.", table(groups, columns), "Made-up numbers.", look)
 ```
 
-The same form serves every comparison with something known, so a reader learns it once. Several columns stand side by side, each with its own axis. Where every bar starts from 0, no line is drawn there, so `foot` says what 0 is. A method without a result has `None` in place of a `Found`, and `without` says why.
+The same form serves every comparison with something known, so a reader learns it once. Several columns stand side by side, each with its own axis, whose numbers stand under every group. Where every bar starts from 0, no line is drawn there, so `foot` says what 0 is. A method without a result has `None` in place of a `Found`, and `without` says why.
 
 ## Install
 
 ```bash
-uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.3.0"
+uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.3.1"
 ```
 
 Python 3.12 or later. Tests: `pytest tests`.

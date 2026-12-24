@@ -57,6 +57,10 @@ def test_rows_of_one_quantity_share_their_scale_when_asked() -> None:
         first, second, other = (ax.get_ylim() for ax in fig.axes)
         assert (first == second) is asked
         assert second[1] > 3.0 > 1.2 > other[1], "another quantity keeps its own"
+        fig.canvas.draw()
+        numbers = [[tick.get_text() for tick in ax.get_xticklabels()] for ax in fig.axes]
+        assert any(numbers[0]), "a value is read off under every row, not only under the last"
+        assert numbers[0] == numbers[1] == numbers[2]
         plt.close(fig)
 
 

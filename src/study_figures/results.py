@@ -26,7 +26,7 @@ from study_figures.network import Words
 from study_figures.words import LINE_HEIGHT, POINTS, Ruler, put
 
 ROW = 1.75  # of the text size, the height of a row
-APART = 0.5  # of a row, between two groups
+APART = 1.25  # of a row, between two groups: the numbers of the upper one's axis stand there
 THICK = 0.6  # of a row, a bar
 NO_NAME = "some groups have a guide: say in `guide` which method it is."
 BESIDE = 0.03  # of the range of the values, kept free beyond a result at the end
@@ -148,7 +148,7 @@ def _starts_at_zero(groups: Sequence[Group], limits: Sequence[tuple[float, float
 
 
 def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], column: int, limits: tuple[float, float], look: Look, line: bool) -> None:
-    """The results of one column, each a bar from what is right to its value (a dot where the errors lead) with its error, each group in its ``rows``.
+    """The results of one column, each a bar from what is right to its value (a dot where the errors lead) with its error, each group in its ``rows`` above an axis with numbers.
 
     ``line``: whether a dashed line marks what is right.
     """
@@ -169,7 +169,11 @@ def _panel(ax: Axes, groups: Sequence[Group], rows: Sequence[Sequence[float]], c
                 _error(ax, [found.value], [row], [found.error], look, entry.colour if dots else None)
     ax.set(xlim=limits, ylim=(rows[-1][-1] + 0.5, -0.5), yticks=[])
     ax.spines[["top", "right", "left"]].set_visible(False)
-    ax.tick_params(labelsize=look.text_size, colors=look.ink)
+    under_groups = [ax.secondary_xaxis(places[-1] + 0.5, transform=ax.transData) for places in rows[:-1]]  # the panel's own axis stands under the last one
+    for under in under_groups:
+        under.set_alignment("bottom")  # by itself it takes a place above 0.5 for the top of a panel, with the numbers over the line
+    for axis in (ax, *under_groups):
+        axis.tick_params(labelsize=look.text_size, colors=look.ink)
 
 
 def _guide_look(look: Look) -> dict[str, Any]:
