@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 import dartwork_mpl
 import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.colors import to_hex, to_rgba
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 from matplotlib.text import Text
@@ -109,7 +111,8 @@ def gap_faults(fig: Figure, longest_in: float, times_usual: float) -> list[str]:
             if steps[at] > max(longest_in, times_usual * usual):
                 faults.append(
                     f"a line over a gap: panel {ax.get_title() or ax.get_title('left')!r} has no value between {values[at, 0]:g} and {values[at + 1, 0]:g}, "
-                    f"but a straight line of {steps[at]:.1f} inches: give the values beside it dots, leave it open, add the missing values, or choose an axis that spreads them."
+                    f"but a straight line of {steps[at]:.1f} inches: add the missing values, start every panel's curve where all have values, or choose an axis that spreads them. "
+                    "Whatever it is, do the same in every panel: dots or an opening in this one alone is read as a finding."
                 )
     return faults
 
@@ -135,13 +138,56 @@ def band_faults(fig: Figure, touching: float) -> list[str]:
     return faults
 
 
+def uneven_faults(fig: Figure) -> list[str]:
+    """Each colour that is a plain curve in one panel and has dots in another panel on the same axes: a reader looks for what the dots mean there.
+
+    On the same axes: the two share an axis, or both axes have the same names. Three of ten panels had dots, where values had been left out; three
+    readers and the owner asked why (autocast, 2026-12-24).
+    """
+    found: dict[str, tuple[dict[str, None], dict[str, None]]] = {}  # for each colour the panels where it is plain and where it has dots, each once
+    for one, other in itertools.combinations([ax for ax in fig.axes if ax.get_visible()], 2):
+        shared = any(axes.joined(one, other) for axes in (one.get_shared_x_axes(), one.get_shared_y_axes()))
+        names = one.get_xlabel(), one.get_ylabel()
+        if not shared and not (all(names) and names == (other.get_xlabel(), other.get_ylabel())):
+            continue
+        ways, others = _ways_drawn(one), _ways_drawn(other)
+        for colour in ways.keys() & others.keys():
+            if "line" in ways[colour] & others[colour] and ways[colour] != others[colour]:
+                pair = (other, one) if "dots" in ways[colour] else (one, other)
+                for panels, ax in zip(found.setdefault(colour, ({}, {})), pair, strict=True):
+                    panels[_name(ax)] = None
+    return [
+        f"one curve drawn in two ways: {colour} is a plain line in panel {', '.join(plain)} and has dots in panel {', '.join(dotted)}: "
+        "draw it the same way in every panel, or give the dots a colour of their own and name them."
+        for colour, (plain, dotted) in found.items()
+    ]
+
+
+def _name(ax: Axes) -> str:
+    """How a message names a panel."""
+    return repr(ax.get_title() or ax.get_title("left"))
+
+
+def _ways_drawn(ax: Axes) -> dict[str, set[str]]:
+    """For each colour of the values in a panel, whether they are joined by a line, marked by dots, or both."""
+    ways: dict[str, set[str]] = {}
+    for line in ax.lines:
+        if not line.get_visible() or line.get_transform() != ax.transData:
+            continue
+        if line.get_linestyle() not in NOTHING_DRAWN:
+            ways.setdefault(to_hex(line.get_color()), set()).add("line")
+        if line.get_marker() not in NOTHING_DRAWN:
+            ways.setdefault(to_hex(line.get_markeredgecolor()), set()).add("dots")
+    return ways
+
+
 def cover_faults(fig: Figure) -> list[str]:
     """Each picture under a filled box of the figure itself, which is drawn over the panels unless it is put behind them."""
     faults = []
     for ax in fig.axes:
         frame = ax.get_window_extent()
         for box in fig.patches + [artist for artist in fig.artists if isinstance(artist, Patch)]:
-            if not ax.images or not box.get_visible() or not box.get_fill() or box.get_facecolor()[3] == 0 or box.get_zorder() < ax.get_zorder():
+            if not ax.images or not box.get_visible() or not box.get_fill() or to_rgba(box.get_facecolor())[3] == 0 or box.get_zorder() < ax.get_zorder():
                 continue
             shared = Bbox.intersection(frame, box.get_window_extent())
             if shared is not None and shared.width * shared.height > frame.width * frame.height / 2:
@@ -151,7 +197,7 @@ def cover_faults(fig: Figure) -> list[str]:
 
 @in_its_fonts
 def check(fig: Figure, look: Look) -> None:
-    """Refuses a figure with a fault in its text, a line over a gap in its values, dots that run into a band or a box over a picture.
+    """Refuses a figure with a fault in its text, a line over a gap in its values, dots that run into a band, a curve drawn in two ways or a box over a picture.
 
     And one with a fault that dartwork-mpl's checker names (but for ``look.not_refused``).
 
@@ -160,7 +206,7 @@ def check(fig: Figure, look: Look) -> None:
     """
     fig.set_dpi(look.dpi)  # as it is written: a figure made outside the look's fonts has another one
     faults = text_faults(fig, look.smallest_text, look.page_width_in, look.edge_in)
-    faults += gap_faults(fig, look.longest_gap_in, look.gap_times_usual) + band_faults(fig, look.dots_touching) + cover_faults(fig)
+    faults += gap_faults(fig, look.longest_gap_in, look.gap_times_usual) + band_faults(fig, look.dots_touching) + uneven_faults(fig) + cover_faults(fig)
     found = dartwork_mpl.check(fig)
     faults += [str(finding) for finding in found.items if finding.rule not in look.not_refused]
     faults += [f"could not be checked: {rule}" for rule in found.skipped]

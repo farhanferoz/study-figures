@@ -147,6 +147,27 @@ def test_dots_that_run_into_a_band_are_refused(places, refused: bool) -> None:
     plt.close(fig)
 
 
+@pytest.mark.parametrize(
+    ("dotted", "other_colour", "refused"),
+    [((False, True), False, True), ((True, True), False, False), ((False, False), False, False), ((False, True), True, False)],
+)
+def test_a_curve_with_dots_in_one_panel_only_is_refused(dotted, other_colour: bool, refused: bool) -> None:
+    """Three of ten panels had dots on the curve (autocast, 2026-12-24); a mark of another colour, as the best value, is another thing."""
+    fig, axes = plt.subplots(1, 2, figsize=(6, 4), sharey=True)
+    for ax, dots, name in zip(axes, dotted, ("one", "two"), strict=True):
+        ax.plot(range(6), range(6), color=LOOK.series[0])
+        if dots:
+            ax.plot([1, 5], [1, 5], "o", color=LOOK.series[int(other_colour)], ms=3)
+        ax.set(xlabel="input", ylabel="output", title=name)
+    fig.tight_layout()
+    if refused:
+        with pytest.raises(FigureError, match="plain line in panel 'one' and has dots in panel 'two'"):
+            check(fig, LOOK)
+    else:
+        check(fig, LOOK)
+    plt.close(fig)
+
+
 def test_a_step_outside_the_panel_is_no_gap() -> None:
     """A curve that leaves the panel and ends far below it draws no line there."""
     fig = clean()
