@@ -85,6 +85,11 @@ def text_faults(fig: Figure, smallest: float = 0.0, page_width_in: float | None 
     return faults
 
 
+def _with_scales(fig: Figure) -> list[Axes]:
+    """The panels in which a line stands for values; without its axis a panel is a drawing, and its lines are links."""
+    return [ax for ax in fig.axes if ax.get_visible() and ax.axison]
+
+
 def gap_faults(fig: Figure, longest_in: float, times_usual: float) -> list[str]:
     """Each curve that runs straight over a gap in its values, with no dot at both ends of it: there it reads as measured, and nothing was.
 
@@ -92,7 +97,7 @@ def gap_faults(fig: Figure, longest_in: float, times_usual: float) -> list[str]:
     """
     fig.canvas.draw()
     faults = []
-    for ax in fig.axes:
+    for ax in _with_scales(fig):
         dotted = [line for line in ax.lines if line.get_visible() and line.get_marker() not in NOTHING_DRAWN and line.get_transform() == ax.transData]
         dots = [ax.transData.transform(line.get_xydata()) for line in dotted]
         for line in ax.lines:
@@ -124,7 +129,7 @@ def band_faults(fig: Figure, touching: float) -> list[str]:
     """
     fig.canvas.draw()
     faults = []
-    for ax in fig.axes:
+    for ax in _with_scales(fig):
         for line in ax.lines:
             values = np.asarray(line.get_xydata(), dtype=float)
             if not line.get_visible() or line.get_marker() in NOTHING_DRAWN or line.get_transform() != ax.transData or not (np.diff(values[:, 0]) > 0).all():
@@ -145,7 +150,7 @@ def uneven_faults(fig: Figure) -> list[str]:
     readers and the owner asked why (autocast, 2026-12-24).
     """
     found: dict[str, tuple[dict[str, None], dict[str, None]]] = {}  # for each colour the panels where it is plain and where it has dots, each once
-    for one, other in itertools.combinations([ax for ax in fig.axes if ax.get_visible()], 2):
+    for one, other in itertools.combinations(_with_scales(fig), 2):
         shared = any(axes.joined(one, other) for axes in (one.get_shared_x_axes(), one.get_shared_y_axes()))
         names = one.get_xlabel(), one.get_ylabel()
         if not shared and not (all(names) and names == (other.get_xlabel(), other.get_ylabel())):

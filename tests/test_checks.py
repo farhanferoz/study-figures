@@ -168,6 +168,16 @@ def test_a_curve_with_dots_in_one_panel_only_is_refused(dotted, other_colour: bo
     plt.close(fig)
 
 
+def test_the_links_of_a_drawing_are_no_curves() -> None:
+    """A panel without its axis, as an architecture's: a long piece of a link was refused as a line over a gap (automl, 2026-12-24)."""
+    fig = clean()
+    fig.axes[0].clear()
+    fig.axes[0].plot([0, 50, 51, 52, 53, 54], [0, 1, 1, 1, 1, 1])
+    fig.axes[0].axis("off")
+    check(fig, LOOK)
+    plt.close(fig)
+
+
 def test_a_step_outside_the_panel_is_no_gap() -> None:
     """A curve that leaves the panel and ends far below it draws no line there."""
     fig = clean()
