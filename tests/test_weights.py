@@ -1,4 +1,4 @@
-"""Words, colours and dashes on the lines between nodes, and the mark of what differs."""
+"""Words, colours and dashes on the lines between nodes, the mark of what differs, the table of who trains what."""
 
 import dataclasses
 import itertools
@@ -10,7 +10,7 @@ import pytest
 from study_figures.architecture import draw
 from study_figures.checks import FigureError, check
 from study_figures.look import Look
-from study_figures.network import Block, Cell, Kind, Link, Network, Shape, Words
+from study_figures.network import Block, Cell, Kind, Link, Network, Shape, Trained, Words
 from study_figures.placing import _crosses, place
 
 LOOK = Look.load()
@@ -109,6 +109,40 @@ def test_what_differs_has_a_ground_behind_its_words_or_block() -> None:
     plain = two_by_two()
     marked = dataclasses.replace(with_link(plain, 3, new=True), blocks=(plain.blocks[0], dataclasses.replace(plain.blocks[1], new=True), *plain.blocks[2:]))
     assert (grounds(plain), grounds(marked)) == (0, 2)
+
+
+def trained(step: int) -> tuple[Trained, ...]:
+    return (Trained(Words("node 1"), Words("all rows")), Trained(Words("node 2"), Words("rows of B"), step))
+
+
+def table_texts(*networks: Network) -> list[str]:
+    fig = draw(networks, "who trains what", LOOK)
+    found = [t.get_text() for t in fig.axes[0].texts]
+    plt.close(fig)
+    return found
+
+
+def test_the_table_under_a_network_names_steps_only_where_a_network_has_more_than_one() -> None:
+    together = two_by_two("together", training=trained(1))
+    texts = table_texts(together)
+    assert {"Part", "learns from", "node 2", "rows of B"} <= set(texts)
+    assert "step" not in texts
+    both = table_texts(together, two_by_two("in steps", training=trained(2)))
+    assert both.count("step") == 2  # a column in both tables, so that they can be compared
+
+
+def test_tables_of_unequal_length_keep_the_figure_readable() -> None:
+    long = two_by_two("long", training=(*trained(2), Trained(Words("the weights"), Words("rows of A"))))
+    short = two_by_two("short", training=trained(1)[:1])
+    fig = draw([short, long], "one height", LOOK, foot=(Words("small print under both tables, wide enough to reach across the whole page from the one table to the other one"),))
+    fig.set_dpi(LOOK.dpi)
+    check(fig, LOOK)  # the foot stands under the longer table
+    plt.close(fig)
+
+
+def test_a_step_before_the_first_is_refused() -> None:
+    with pytest.raises(FigureError, match="count the steps from 1"):
+        Trained(Words("node 1"), Words("all rows"), 0)
 
 
 def test_a_line_through_the_words_beside_a_node_is_refused() -> None:

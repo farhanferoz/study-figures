@@ -1,4 +1,7 @@
-"""Architectures of networks side by side: ``draw`` puts a description (``network``) on the page at the places worked out for it (``placing``)."""
+"""Architectures of networks side by side: ``draw`` puts a description (``network``) on the page at the places worked out for it (``placing``).
+
+Under a network with a ``training`` stands the table of who trains what.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ from study_figures.words import POINTS, Ruler, put
 
 SMALL = 0.2  # of half a node: a rounded corner, and each of the three dots that stand for the nodes left out
 DOTS_APART = 0.7  # of half a node, between two of these dots
+STRIP_HEADS = ("Part", "learns from", "step")  # the columns of the table under a network; the last only where training has steps
 
 
 @dataclass
@@ -67,6 +71,20 @@ class _Pen:
                 self.weights(placed, link)
             else:
                 self.flow(placed, link)
+
+    def table(self, middle: float, top: float, rows: Sequence[Sequence[Words]]) -> None:
+        """The table of who trains what, centred on ``middle``: its first row heads the columns, a thin rule under it."""
+        look = self.ruler.look
+        widths = _columns(rows, self.ruler)
+        left = middle - _wide(widths, look) / 2
+        for number, row in enumerate(rows):
+            high, x = self.ruler.line_height(row), left
+            for words, width in zip(row, widths, strict=True):
+                self.words(x, top + high / 2, words, "left")
+                x += width + look.strip_columns_in
+            top += high
+            if number == 0:
+                self.ax.plot([left, left + _wide(widths, look)], [top, top], color=look.line, lw=look.weight_width, zorder=1)
 
     def block(self, placed: Placed, block: Block) -> None:
         look, x, y, rect = self.ruler.look, placed.x[block.name], placed.y[block.name], placed.rects[block.name]
@@ -145,6 +163,25 @@ class _Pen:
             x += (self.ruler.width(words) + look.piece_gap_in) * (-1 if leftwards else 1)
 
 
+def _rows(network: Network, stepped: bool, look: Look) -> list[tuple[Words, ...]]:
+    """The head and lines of the table under a network; none if it has no training."""
+    if not network.training:
+        return []
+    columns = len(STRIP_HEADS) if stepped else len(STRIP_HEADS) - 1
+    lines = [(one.part, one.rows, Words(str(one.step))) for one in network.training]
+    return [tuple(Words(head, look.grey) for head in STRIP_HEADS[:columns]), *(line[:columns] for line in lines)]
+
+
+def _columns(rows: Sequence[Sequence[Words]], ruler: Ruler) -> list[float]:
+    """The width of each column."""
+    return [max(ruler.width(words) for words in column) for column in zip(*rows, strict=True)]
+
+
+def _wide(widths: Sequence[float], look: Look) -> float:
+    """The width of a table with these columns."""
+    return sum(widths) + look.strip_columns_in * max(len(widths) - 1, 0)
+
+
 @in_its_fonts
 def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequence[Words]] = (), foot: Sequence[Words] = ()) -> Figure:
     """The networks side by side under a title; ``key`` holds lines of words that say what colours and shapes mean, ``foot`` lines under everything.
@@ -156,7 +193,12 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
     placed = place(networks, look)
     ruler = Ruler(look)
     spans = [p.extent for p in placed]
-    widths = [max(s.right - s.left, ruler.area([Words(p.network.title, bold=True, size=look.heading_size), *p.network.footer])[0]) for s, p in zip(spans, placed, strict=True)]
+    stepped = any(len({t.step for t in n.training}) > 1 for n in networks)
+    tables = [_rows(n, stepped, look) for n in networks]
+    widths = [
+        max(s.right - s.left, ruler.area([Words(p.network.title, bold=True, size=look.heading_size), *p.network.footer])[0], _wide(_columns(t, ruler), look))
+        for s, p, t in zip(spans, placed, tables, strict=True)
+    ]
     free = look.page_width_in - 2 * look.edge_in - sum(widths) - look.gap_in * (len(placed) - 1)
     if free < 0:
         named = ", ".join(f"{p.network.title!r} {w:.1f}" for p, w in zip(placed, widths, strict=True))
@@ -165,7 +207,9 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
     top = look.gap_in + ruler.height(headline) + sum(ruler.line_height(line) for line in key) + look.gap_in
     first = top + ruler.height(heading) + look.gap_in
     bottom = first + max(s.bottom for s in spans)
-    under = bottom + look.gap_in + max(ruler.area(p.network.footer)[1] for p in placed) + (look.gap_in if foot else 0)
+    stripped = bottom + look.gap_in + max(ruler.area(p.network.footer)[1] for p in placed)
+    strip_high = max(sum(ruler.line_height(row) for row in t) for t in tables)  # the same under all networks
+    under = stripped + (look.strip_in + strip_high if strip_high else 0) + (look.gap_in if foot else 0)
     height = under + ruler.area(foot)[1] + look.gap_in
     fig = plt.figure(figsize=(look.page_width_in, height))
     ax = fig.add_axes((0, 0, 1, 1))
@@ -175,13 +219,15 @@ def draw(networks: Sequence[Network], title: str, look: Look, key: Sequence[Sequ
     pen.words(look.page_width_in / 2, look.gap_in + ruler.height(headline) / 2, headline)
     put(fig, key, look.gap_in + ruler.height(headline), look)
     left = look.edge_in + free / (2 * len(placed))
-    for one, span, width in zip(placed, spans, widths, strict=True):
+    for one, span, width, table in zip(placed, spans, widths, tables, strict=True):
         middle = left + width / 2
         shift = middle - span.centre
         pen.words(middle, top + ruler.height(heading) / 2, replace(heading, text=one.network.title))
         moved = replace(one, x={n: x + shift for n, x in one.x.items()}, y={n: y + first for n, y in one.y.items()}, floors={n: y + first for n, y in one.floors.items()})
         pen.network(moved)
         pen.lines(middle, bottom + look.gap_in, one.network.footer)
+        if table:
+            pen.table(middle, stripped + look.strip_in, table)
         left += width + look.gap_in + free / len(placed)
     pen.lines(look.page_width_in / 2, under, foot)
     return fig

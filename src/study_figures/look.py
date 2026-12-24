@@ -58,6 +58,8 @@ class Look:
     unused: str
     unused_dash: tuple[float, ...]
     highlight: str
+    strip_in: float
+    strip_columns_in: float
     panel_in: float
     curve_width: float
     exact_width: float

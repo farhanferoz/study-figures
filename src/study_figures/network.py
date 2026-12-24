@@ -95,14 +95,33 @@ class Link:
 
 
 @dataclass(frozen=True)
+class Trained:
+    """One line of the table under a network: a part of it, the rows that part learns from, and in which step."""
+
+    part: Words
+    rows: Words
+    step: int = 1
+
+    def __post_init__(self) -> None:
+        """Refuses a step before the first.
+
+        Raises:
+            FigureError: the step is under 1.
+        """
+        if self.step < 1:
+            raise FigureError(f"{self.part.text!r} is trained in step {self.step}: count the steps from 1.")
+
+
+@dataclass(frozen=True)
 class Network:
-    """One network: its blocks (in a row they stand in this order), links and frames, and the lines under it."""
+    """One network: its blocks (in a row they stand in this order), links and frames, the lines under it and the table of who trains what."""
 
     title: str
     blocks: tuple[Block, ...]
     links: tuple[Link, ...]
     frames: tuple[Frame, ...] = ()
     footer: tuple[Words, ...] = ()
+    training: tuple[Trained, ...] = ()
 
     def __post_init__(self) -> None:
         """Refuses a description that contradicts itself.

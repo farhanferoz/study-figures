@@ -43,6 +43,8 @@ coloured_width: 1.6     # points, a line with a colour of its own, or one not us
 unused: "#b4b8bf"       # a line that is not used: pale
 unused_dash: [3.0, 2.5] # and dashed: points drawn, points left out
 highlight: "#fff0b3"    # the pale ground behind the one thing in which a model differs from the one beside it
+strip_in: 0.12          # between a network and the table of who trains what
+strip_columns_in: 0.22  # between two columns of that table: closer words read as one
 # Curves (curves.py)
 panel_in: 2.6           # height of a panel
 curve_width: 2.6        # points
