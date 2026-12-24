@@ -1,7 +1,8 @@
 """Works out where everything of an architecture stands, from its description alone.
 
 ``rows_of``: what comes from what decides the row, and the same name is the same row in every network. ``across``: the links as short as possible, nothing closer than a gap.
-``place``: each row as high as its highest block. What cannot be drawn cleanly is refused, with what is in the way named.
+``place``: each row as high as its highest block; words on a weight line stand on it where they meet nothing.
+What cannot be drawn cleanly is refused, with what is in the way named.
 """
 
 from __future__ import annotations
@@ -151,6 +152,54 @@ class Placed:
         spots = [(self.x[name] + step * (i - (len(cells) - 1) / 2), cell) for i, cell in enumerate(cells)]
         return [spot for i, spot in enumerate(spots) if not (self.shortened(block) and i == len(spots) // 2)]
 
+    def segments(self, link: Link) -> list[tuple[np.ndarray, np.ndarray]]:
+        """The lines of a link with weights: from every node to every node, from rim to rim."""
+        ends = [(np.array([[x, self.y[name]] for x, _ in self.spots(name)]), self.diameter(name) / 2) for name in (link.start, link.end)]
+        (starts, radius), (stops, other) = ends
+        found = []
+        for a, b in itertools.product(starts, stops):
+            step = (b - a) / np.linalg.norm(b - a)
+            found.append((a + radius * step, b - other * step))
+        return found
+
+    def beside(self, name: str) -> Rect:
+        """Where the words of a block that weights leave stand: to the right of its last node."""
+        wide, high = Ruler(self.look).area(self.network.block(name).words)
+        left = self.spots(name)[-1][0] + self.diameter(name) / 2 + 2 * self.look.pad_in
+        return Rect(left, self.y[name] - high / 2, left + wide, self.y[name] + high / 2)
+
+    @property
+    def labelled(self) -> list[Link]:
+        """The links with weights that carry words."""
+        return [link for link in self.network.links if link.kind is Kind.WEIGHTS and link.words]
+
+    @cached_property
+    def labels(self) -> dict[Link, Rect] | None:
+        """Where the words of each labelled line stand: on it, at the first place of ``look.label_places`` that leaves all others a place too; None: there is none.
+
+        A label meets no other line, no block and no other label.
+        """
+        if not self.labelled:
+            return {}
+        others = {link: [path for k in self.network.links if k != link for path in self._traced(k)] for link in self.labelled}
+        taken = [self.rects[b.name].grown(self.look.pad_in) for b in self.network.blocks]
+        places = {link: [r for r in self._along_line(link) if not any(map(r.meets, taken)) and not any(_crosses(p, r) for p in others[link])] for link in self.labelled}
+        chosen = _apart(list(places.values()), self.look.pad_in)
+        return None if chosen is None else dict(zip(places, chosen, strict=True))
+
+    def _traced(self, link: Link) -> list[np.ndarray]:
+        """The corners of every line or arrow of a link."""
+        return [np.array(ends) for ends in self.segments(link)] if link.kind is Kind.WEIGHTS else self.paths(link)
+
+    def _along_line(self, link: Link) -> list[Rect]:
+        """The places the words of a line can take, the best first: centred on it."""
+        ruler, pieces = Ruler(self.look), link.pieces()
+        wide = sum(ruler.width(w) for w in pieces) + self.look.piece_gap_in * (len(pieces) - 1) + self.look.pad_in
+        high = ruler.line_height(pieces)
+        a, b = self.segments(link)[0]
+        centres = [a + share * (b - a) for share in self.look.label_places]
+        return [Rect(float(x) - wide / 2, float(y) - high / 2, float(x) + wide / 2, float(y) + high / 2) for x, y in centres]
+
     def shortened(self, block: Block) -> bool:
         """Whether a layer has more nodes than are drawn."""
         return (block.count or 0) > self.look.nodes_drawn
@@ -199,9 +248,9 @@ class Placed:
 
     @property
     def extent(self) -> Rect:
-        """What the network takes on the page: its blocks, frames and the arrows that go round."""
+        """What the network takes on the page: its blocks, frames, the arrows that go round and the words on its lines."""
         corners = [path for link in self.round_ for path in self.paths(link)]
-        return Rect.around([*self.rects.values(), *(Rect(*c.min(axis=0), *c.max(axis=0)) for c in corners)])
+        return Rect.around([*self.rects.values(), *(self.labels or {}).values(), *(Rect(*c.min(axis=0), *c.max(axis=0)) for c in corners)])
 
     def blocked(self, link: Link) -> list[str]:
         """What an arrow runs through that is not its own."""
@@ -231,7 +280,30 @@ class Placed:
         for frame in self.network.frames:
             strangers = [b.name for b in self.network.blocks if b.name not in frame.members and self.rects[b.name].meets(self.rects[frame.name])]
             found += [f"{name} stands inside the frame {frame.name}" for name in strangers]
-        return found
+        return found + self._label_faults()
+
+    def _label_faults(self) -> list[str]:
+        """Words on lines that have no clean place, and, in a network with such words, a line through the words beside a block."""
+        if not self.labelled:
+            return []
+        found = []
+        if self.labels is None:
+            named = ", ".join(f"{k.start} to {k.end}" for k in self.labelled)
+            found.append(f"no clean place for the words on the lines {named}: shorten them, give these rows more room (labelled_in) or set the blocks in another order")
+        worded = [b.name for b in self.network.blocks if b.words and self.network.leaves_weights(b.name)]
+        lines = [path for k in self.network.links for path in self._traced(k)]
+        crossed = [name for name in worded if any(_crosses(p, self.beside(name)) for p in lines)]
+        return found + [f"a line runs through the words beside {name}: shorten them, or give the rows more room (labelled_in, weights_in)" for name in crossed]
+
+
+def _apart(places: list[list[Rect]], gap: float, taken: tuple[Rect, ...] = ()) -> list[Rect] | None:
+    """One place of each list, no two closer than ``gap``, earlier places first; None: there is no such choice."""
+    if len(taken) == len(places):
+        return list(taken)
+    for rect in places[len(taken)]:
+        if not any(rect.meets(other.grown(gap)) for other in taken) and (found := _apart(places, gap, (*taken, rect))) is not None:
+            return found
+    return None
 
 
 def _along(corners: np.ndarray, points: int = 50) -> np.ndarray:
@@ -288,7 +360,8 @@ def place(networks: Sequence[Network], look: Look) -> list[Placed]:
     height = {0: ups[0] + max(_edges(n, rows, -1, 0) for n in networks) * look.frame_in}
     for r in range(1, last + 1):
         between = [link for n in networks for link in n.links if _between(n, link, rows, r)]
-        room = look.weights_in if any(link.kind is Kind.WEIGHTS for link in between) else look.arrow_in
+        weights = [link for link in between if link.kind is Kind.WEIGHTS]
+        room = look.arrow_in if not weights else look.labelled_in if any(link.words for link in weights) else look.weights_in
         height[r] = height[r - 1] + downs[r - 1] + room + max(_edges(n, rows, r - 1, r) for n in networks) * look.frame_in + ups[r]
     placed = []
     for network, size in zip(networks, sizes, strict=True):

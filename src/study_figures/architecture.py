@@ -15,7 +15,7 @@ from study_figures.checks import FigureError, refuse_long_foot
 from study_figures.look import Look, in_its_fonts
 from study_figures.network import Block, Kind, Link, Network, Shape, Words
 from study_figures.placing import Placed, Rect, place
-from study_figures.words import Ruler, put
+from study_figures.words import POINTS, Ruler, put
 
 SMALL = 0.2  # of half a node: a rounded corner, and each of the three dots that stand for the nodes left out
 DOTS_APART = 0.7  # of half a node, between two of these dots
@@ -28,9 +28,13 @@ class _Pen:
     ax: Axes
     ruler: Ruler
 
-    def words(self, x: float, y: float, words: Words, ha: str = "center") -> None:
+    def words(self, x: float, y: float, words: Words, ha: str = "center", ground: str | None = None) -> None:
+        """One piece of words; with a ``ground`` it has a box of its own, which covers what runs under it."""
         look = self.ruler.look
-        self.ax.text(x, y, words.text, fontsize=self.ruler.size(words), color=words.colour or look.ink, weight="bold" if words.bold else "normal", ha=ha, va="center", zorder=5)
+        margin = look.pad_in / 2 * POINTS / self.ruler.size(words)  # a box's margin is counted in font sizes
+        box = {} if ground is None else {"bbox": {"boxstyle": f"square,pad={margin}", "facecolor": ground, "edgecolor": "none"}}
+        colour, weight = words.colour or look.ink, "bold" if words.bold else "normal"
+        self.ax.text(x, y, words.text, fontsize=self.ruler.size(words), color=colour, weight=weight, ha=ha, va="center", zorder=5, **box)
 
     def lines(self, x: float, top: float, lines: Sequence[Words], ha: str = "center") -> float:
         """Lines under each other from ``top``; returns where they end."""
@@ -66,6 +70,8 @@ class _Pen:
 
     def block(self, placed: Placed, block: Block) -> None:
         look, x, y, rect = self.ruler.look, placed.x[block.name], placed.y[block.name], placed.rects[block.name]
+        if block.new:
+            self.rect(rect.grown(look.pad_in / 2), look.highlight, "none", look.pad_in, 0, 0.5)
         if block.shape is Shape.BOX:
             self.rect(rect, look.paper, look.ink, look.pad_in, look.edge_width, 2)
             self.lines(x, rect.top + look.pad_in, block.words)
@@ -85,45 +91,58 @@ class _Pen:
                 self.ax.add_patch(Circle((x + shift * half * DOTS_APART, y), half * SMALL, facecolor=look.grey, edgecolor="none", zorder=3))
         if block.words:
             if placed.network.leaves_weights(block.name):
-                high = self.ruler.area(block.words)[1]
-                self.lines(spots[-1][0] + half + 2 * look.pad_in, y - high / 2, block.words, "left")
+                place = placed.beside(block.name)
+                self.lines(place.left, place.top, block.words, "left")
             else:
                 self.lines(x, y + half + look.pad_in, block.words)
 
-    def weights(self, placed: Placed, link: Link) -> None:
-        """A thin line from every node to every node, from rim to rim."""
+    def stroke(self, link: Link, own: str, width: float) -> tuple[str, float, str | tuple[int, tuple[float, ...]]]:
+        """Colour, width and dashes of a link's line, given what it has without a colour of its own."""
         look = self.ruler.look
-        ends = [(np.array([[x, placed.y[name]] for x, _ in placed.spots(name)]), placed.diameter(name) / 2) for name in (link.start, link.end)]
-        (starts, radius), (stops, other) = ends
-        for a in starts:
-            for b in stops:
-                step = (b - a) / np.linalg.norm(b - a)
-                self.ax.plot(
-                    *np.array([a + radius * step, b - other * step]).T,
-                    color=look.ink if link.strong else look.line,
-                    lw=look.strong_weight_width if link.strong else look.weight_width,
-                    zorder=1,
-                )
+        if not link.used:
+            return look.unused, max(width, look.coloured_width), (0, look.unused_dash)
+        if link.colour:
+            return link.colour, width if link.strong else max(width, look.coloured_width), "solid"
+        return own, width, "solid"
+
+    def weights(self, placed: Placed, link: Link) -> None:
+        """A line from every node to every node, from rim to rim, with its words on it."""
+        look = self.ruler.look
+        colour, width, dashes = self.stroke(link, look.ink if link.strong else look.line, look.strong_weight_width if link.strong else look.weight_width)
+        for ends in placed.segments(link):
+            self.ax.plot(*np.array(ends).T, color=colour, lw=width, ls=dashes, zorder=1)
+        if link.words and placed.labels:
+            rect, ground = placed.labels[link], look.highlight if link.new else look.paper
+            left = rect.left + look.pad_in / 2
+            for words in link.pieces():
+                self.words(left, (rect.top + rect.bottom) / 2, words, "left", ground)
+                left += self.ruler.width(words) + look.piece_gap_in
 
     def flow(self, placed: Placed, link: Link) -> None:
         look = self.ruler.look
-        wide = look.strong_arrow_width if link.strong else look.arrow_width
-        style = {"arrowstyle": "-|>", "color": look.ink, "lw": wide, "shrinkA": 0, "shrinkB": 0, "mutation_scale": look.arrow_head}
+        colour, wide, dashes = self.stroke(link, look.ink, look.strong_arrow_width if link.strong else look.arrow_width)
+        style = {"arrowstyle": "-|>", "color": colour, "lw": wide, "ls": dashes, "shrinkA": 0, "shrinkB": 0, "mutation_scale": look.arrow_head}
         paths = placed.paths(link)
         for corners in paths:
-            self.ax.plot(*corners[:-1].T, color=look.ink, lw=wide, solid_joinstyle="round", zorder=4)
+            self.ax.plot(*corners[:-1].T, color=colour, lw=wide, ls=dashes, solid_joinstyle="round", zorder=4)
             self.ax.annotate("", xy=corners[-1], xytext=corners[-2], arrowprops=style, zorder=4)
         if link.words:
-            self.beside(placed, paths, Words(link.words, look.grey))
+            self.beside_arrows(placed, paths, link)
 
-    def beside(self, placed: Placed, paths: list[np.ndarray], words: Words) -> None:
+    def beside_arrows(self, placed: Placed, paths: list[np.ndarray], link: Link) -> None:
         """Words between two rows: to the left of the first arrow where the network has room there, else to the right of the last."""
+        look, pieces = self.ruler.look, link.pieces(self.ruler.look.grey)
         (left, y), (right, _) = paths[0][-2:].mean(axis=0), paths[-1][-2:].mean(axis=0)
-        gap = 2 * self.ruler.look.pad_in
-        if left - gap - self.ruler.width(words) >= placed.extent.left:
-            self.words(left - gap, y, words, "right")
-        else:
-            self.words(right + gap, y, words, "left")
+        gap = 2 * look.pad_in
+        wide = sum(self.ruler.width(w) for w in pieces) + look.piece_gap_in * (len(pieces) - 1)
+        leftwards = left - gap - wide >= placed.extent.left
+        x = left - gap if leftwards else right + gap
+        if link.new:
+            start, high = x - wide if leftwards else x, self.ruler.line_height(pieces)
+            self.rect(Rect(start, y - high / 2, start + wide, y + high / 2).grown(look.pad_in / 2), look.highlight, "none", look.pad_in, 0, 2)
+        for words in reversed(pieces) if leftwards else pieces:
+            self.words(x, y, words, "right" if leftwards else "left")
+            x += (self.ruler.width(words) + look.piece_gap_in) * (-1 if leftwards else 1)
 
 
 @in_its_fonts

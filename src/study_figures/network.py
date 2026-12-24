@@ -52,6 +52,7 @@ class Block:
     cells: tuple[Cell, ...] = ()
     words: tuple[Words, ...] = ()
     count: int | None = None  # how many nodes the layer has, when they are drawn without numbers
+    new: bool = False  # the one thing in which the model differs from the one beside it: a pale ground behind it
 
     def __post_init__(self) -> None:
         """Refuses a block that nothing would be drawn of, or only a part.
@@ -75,13 +76,22 @@ class Frame:
 
 @dataclass(frozen=True)
 class Link:
-    """From one block or frame to another, with a word on it if it needs one."""
+    """From one block or frame to another, with words on it if it needs them: pieces of words stand beside each other, each in its own colour."""
 
     start: str
     end: str
     kind: Kind = Kind.FLOW
-    words: str = ""
+    words: str | tuple[Words, ...] = ""
     strong: bool = False  # what the figure is about, against everything else
+    colour: str | None = None  # of the line; not given: the look's
+    used: bool = True  # False: pale and dashed
+    new: bool = False  # the one thing in which the model differs from the one beside it: a pale ground behind its words
+
+    def pieces(self, colour: str | None = None) -> tuple[Words, ...]:
+        """Its words as pieces; plain words take ``colour``."""
+        if isinstance(self.words, str):
+            return (Words(self.words, colour),) if self.words else ()
+        return self.words
 
 
 @dataclass(frozen=True)
@@ -128,8 +138,16 @@ class Network:
                 found.append(f"{called} starts inside its own end: link the blocks themselves")
             if link.kind is Kind.WEIGHTS and not {link.start, link.end} <= circles:
                 found.append(f"{called} has weights, which join two layers of circles: draw it as an arrow")
+            if link.kind is Kind.WEIGHTS and link.words and not all(self._one_node(end) for end in (link.start, link.end)):
+                found.append(f"{called} has words on weights between layers of several nodes: give each node a block of its own, or say it in the words of a block")
+            if link.new and not link.words:
+                found.append(f"{called} is marked new but has no words to mark: give it words, or mark a block")
             linked |= starts | ends
         return found + [f"no link reaches {b.name!r}: link it, or say it in the words of another block" for b in self.blocks if b.name not in linked]
+
+    def _one_node(self, name: str) -> bool:
+        """Whether a name is a block of one node."""
+        return any(b.name == name and (len(b.cells) == 1 or b.count == 1) for b in self.blocks)
 
     def block(self, name: str) -> Block:
         """The block of this name."""

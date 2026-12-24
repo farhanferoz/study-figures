@@ -51,6 +51,13 @@ class Look:
     strong_arrow_width: float
     arrow_head: float
     edge_width: float
+    labelled_in: float
+    coloured_width: float
+    label_places: tuple[float, ...]
+    piece_gap_in: float
+    unused: str
+    unused_dash: tuple[float, ...]
+    highlight: str
     panel_in: float
     curve_width: float
     exact_width: float
@@ -96,7 +103,7 @@ class Look:
             if unknown := changed.keys() - settings.keys():
                 raise ValueError(f"{own} sets {sorted(unknown)}, which no look has; the settings are {sorted(settings)}.")
             settings |= changed
-        return Look(**settings | {"series": tuple(settings["series"])})
+        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "label_places", "unused_dash")})
 
 
 def in_its_fonts[**P, R](draws: Callable[P, R]) -> Callable[P, R]:
