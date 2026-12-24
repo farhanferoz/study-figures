@@ -383,7 +383,6 @@ def draw(
                 ax.set_xlim(first - spare, last + spare)
             if named is not None:
                 ax.set_xticks(list(named), list(named.values()))
-            ax.tick_params(labelbottom=row.own_scales or bool(panel.along) or row is rows[-1])
             if panel.along or row is rows[-1]:
                 ax.set_xlabel(panel.along or along, fontsize=look.text_size, color=look.ink)
     handles: list[Line2D | Patch] = [Line2D([], [], color=look.ink, lw=look.exact_width, ls=DASHES, label=exact)] if any(curve.exact is not None for curve in curves) else []
