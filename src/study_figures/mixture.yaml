@@ -1,0 +1,121 @@
+# The form of mixture.py: "another network says how probable each pattern is, and the probabilities average the predictions".
+# Places and sizes are inches on a page of page_wide_in by page_high_in, y upwards; text and line widths are points. Font and grey come from the look.
+page_wide_in: 12.0
+page_high_in: 7.0
+text_size: 14.6
+title_size: 19.0
+heading_size: 18.0      # the names of the two networks
+number_size: 15.0       # a number in a circle
+sign_size: 24.0         # any other text in a circle, such as "+"
+ink: "#22262b"
+value_colour: "#5b636d" # an arrow that passes a value on: no weight
+gate_ground: "#efe8fa"  # behind the other network and behind its probabilities
+body_ground: "#f4f6f8"
+input_ground: "#e9ecef"
+paper: "#ffffff"        # inside the boxes on the ways to the end
+# Widths of lines
+weight_width: 2.0
+value_width: 2.4
+gate_arrow_width: 3.0   # the arrows into and out of the other network
+gate_width: 1.1         # the small picture of the other network
+key_width: 3.2
+box_edge_width: 1.6
+arrow_head: 22.0
+key_arrow_head: 20.0
+head_behind_in: 0.2     # an arrowhead is turned as the line is this far behind its tip
+# Sizes
+circle_in: 0.31         # one size for every circle: size means nothing
+small_circle_in: 0.09   # in the small picture of the other network
+circle_text_drop_in: 0.01
+ground_rounding_in: 0.22
+box_half_high_in: 0.2
+box_rounding_in: 0.2
+corner_in: 0.35         # radius of a rounded corner of an arrow
+arrow_gap_in: 0.02      # between an arrow's tip and the circle it points at
+under_circle_in: 0.005  # how far a line runs under the rim of a circle
+number_open_in: 0.04    # a line stays open this far around a number that stands on it
+word_gap_in: 0.07       # between words that stand on or beside lines and any other words
+samples: 60             # points on each straight piece of a line, for cutting it
+# Along the page
+node_x: 2.95            # the first nodes
+prediction_x: 7.45
+between_x:              # the ranks between the first nodes and the predictions, by how many there are
+  0: []
+  1: [5.35]
+  2: [4.45, 5.95]
+# Heights: by the number of nodes in a rank, from the middle line, the first node first
+middle: 3.2
+heights:
+  1: [0.0]
+  2: [0.75, -0.75]
+  3: [0.95, 0.0, -0.95]
+  4: [1.1, 0.4, -0.4, -1.1]
+# Two sets of places: without numbers on the lines and with them
+plain:
+  in_x: 0.95
+  in_panel: [0.35, 1.55]
+  gate_end: 8.1
+  box_x: 9.35
+  box_end: 10.4
+  box_wide: 1.94
+  end_x: 11.3
+numbered:
+  in_x: 0.85
+  in_panel: [0.45, 1.25]
+  gate_end: 8.45
+  box_x: 9.2
+  box_end: 10.2
+  box_wide: 1.1
+  end_x: 11.42
+# Grounds, as left, low, right, high; an x that depends on the set of places is left out
+input_ground_y: [1.7, 4.7]
+body_panel: [2.2, 1.0, 8.1, 5.0]
+gate_panel: [3.6, 5.12, 6.06]    # left, low, high
+boxes_panel: [8.3, 1.95, 5.0]    # left, low, high
+# Words
+left_x: 0.3              # where the title, the subtitle, the key and the foot start
+title_y: 6.64
+subtitle_y: 6.25
+body_title: [2.4, 4.76]
+line_step_in: 0.26       # between two lines of words under each other
+above_y: 4.7             # words of the first block of a rank
+below_y: 1.68            # words of the last block of a rank, and of a block alone
+behind_in: 0.42          # words of a block in between, behind it
+input_words_y: 1.45      # under the inputs' ground
+prediction_words_in: 0.54
+prediction_words_left_in: 0.1
+end_words_y: 2.62
+head_y: 4.72             # over the boxes
+head_step_in: 0.27
+# The other network
+gate_y: 5.59
+gate_name_x: 4.24
+gate_name_with_says_y: 5.77
+gate_columns: [5.1, 5.6, 6.1]
+gate_layers: [[0.29, 0.0, -0.29], [0.29, 0.0, -0.29], [0.18, -0.18]]   # heights from gate_y of each column's circles; the last: the outputs
+outputs_x: 6.32
+outputs_with_says_x: 6.45
+says_places: [[3.8, 5.41], [5.45, 5.59]]
+reads_at: [2.32, 5.79]
+passes_right_in: 0.18    # of the arrow that comes down to the boxes
+passes_y: 5.47
+# Words on a line: the places tried, from the start (0) to the end (1) of the line, the nearest to share_best first
+share_from: 0.2
+share_to: 0.84
+share_step: 0.02
+share_best: 0.54
+clear_x_in: 0.04         # what words keep from a line that is not their own, sideways and upwards
+clear_y_in: 0.02
+circle_clear_in: 0.02
+page_edge_x_in: 0.05
+page_edge_y_in: 0.03
+# The key and the foot
+key_head: "One weight a line, learned in training:"
+key_value: "only passes a value on"
+key_y: 0.55
+key_gap_in: 0.3
+key_sample_in: 0.5
+key_arrow_in: 0.55
+key_after_in: 0.66
+foot_y: 0.66
+foot_step_in: 0.3
