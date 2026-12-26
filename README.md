@@ -56,6 +56,21 @@ Where two lines into one block leave no room for their words beside each other, 
 
 `draw` refuses two networks that differ only in colours, titles, names of blocks or footers (`refuse_twins`, which can also be called over the figures of a whole note).
 
+## A network and a second network that says how probable each pattern is
+
+`study_figures.mixture` draws one form: the examples follow one of two patterns, a second network gives the probability of each, and the two predictions are averaged with these probabilities. The body is a `Network` with a block for the inputs, its layers and one block of one node for each prediction; every node is a circle with its colour. A coloured line is a weight, and its colour says whose; a grey arrow passes a value on. The key names these colours and adds the lines inside the second network. Every place stands in `mixture.yaml`.
+
+```python
+from study_figures.mixture import Gate, Mixture, draw
+
+gate = Gate("Chooser", "#7b4cc2", ("chance of north", "chance of south"), ("× chance of north", "× chance of south"), ("the Chooser's", "chances"), "the same day")
+key = (Words("common", SHARED), Words("north's own", NORTH), Words("south's own", SOUTH))
+model = Mixture("A model of two kinds of day", "North and south days follow different rules.", body, gate, end, key=key)
+save(draw(model, look), path, message, table, note, look)
+```
+
+Lines carry words only between blocks of one node each, or from blocks whose words are said once: a layer whose nodes are joined one to one is described with a block for each node. With numbers on the lines every line and node has its number, `adds` holds what each prediction adds to the end, and `foot` says what a number on a line is; without them `key` names each colour of a weight. `draw` raises `FigureError` for what the form does not draw: another number of predictions than two, more than four nodes under each other, more than two ranks between the first nodes and the predictions, frames, a footer, squares or boxes, and words that find no clean place.
+
 ## Results
 
 ```python
