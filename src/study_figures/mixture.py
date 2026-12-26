@@ -59,7 +59,8 @@ class Gate:
 class Mixture:
     """One picture: the network the patterns use (``body``), the other network (``gate``) and the final prediction (``end``).
 
-    ``adds``: what each prediction adds to the end, with numbers; ``key``: a ``Words`` for each colour of a weight; ``foot``: lines under the picture.
+    ``adds``: what each prediction adds to the end, with numbers; ``foot``: lines under the picture.
+    ``key``: a ``Words`` for each colour of a weight of ``body``; an entry for the lines inside the other network is added to it.
     """
 
     title: str
@@ -169,6 +170,7 @@ class Form:
     page_edge_x_in: float
     page_edge_y_in: float
     key_head: str
+    key_gate: str
     key_value: str
     key_y: float
     key_gap_in: float
@@ -703,7 +705,8 @@ def draw(model: Mixture, look: Look) -> Figure:
         for i, words in enumerate(inputs):
             d.words(at.in_x, form.input_words_y - form.line_step_in * i, words)
         if model.key:
-            d.key(model.key)
+            inside = () if model.gate.says else (Words(form.key_gate.format(name=model.gate.name), model.gate.colour),)
+            d.key((*model.key, *inside))
         for i, words in enumerate(model.foot):
             d.words(form.left_x, form.foot_y - form.foot_step_in * i, words, ha="left", colour=look.grey)
         _line_words(d, said, Ruler(look, d.fig))

@@ -58,7 +58,7 @@ Where two lines into one block leave no room for their words beside each other, 
 
 ## A network and a second network that says how probable each pattern is
 
-`study_figures.mixture` draws one form: the examples follow one of two patterns, a second network gives the probability of each, and the two predictions are averaged with these probabilities. The body is a `Network` with a block for the inputs, its layers and one block of one node for each prediction; every node is a circle with its colour. A coloured line is a weight, and its colour says whose; a grey arrow passes a value on. Every place stands in `mixture.yaml`.
+`study_figures.mixture` draws one form: the examples follow one of two patterns, a second network gives the probability of each, and the two predictions are averaged with these probabilities. The body is a `Network` with a block for the inputs, its layers and one block of one node for each prediction; every node is a circle with its colour. A coloured line is a weight, and its colour says whose; a grey arrow passes a value on. The key names these colours and adds the lines inside the second network. Every place stands in `mixture.yaml`.
 
 ```python
 from study_figures.mixture import Gate, Mixture, draw

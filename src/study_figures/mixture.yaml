@@ -110,12 +110,13 @@ circle_clear_in: 0.02
 page_edge_x_in: 0.05
 page_edge_y_in: 0.03
 # The key and the foot
-key_head: "One weight a line, learned in training:"
+key_head: "Weights, learned in training:"
+key_gate: "inside {name}"   # the thin lines of the small picture of the other network
 key_value: "only passes a value on"
 key_y: 0.55
-key_gap_in: 0.3
-key_sample_in: 0.5
-key_arrow_in: 0.55
-key_after_in: 0.66
+key_gap_in: 0.2
+key_sample_in: 0.3
+key_arrow_in: 0.4
+key_after_in: 0.46
 foot_y: 0.66
 foot_step_in: 0.3

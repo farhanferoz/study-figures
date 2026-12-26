@@ -82,6 +82,13 @@ def test_the_nodes_of_the_additive_model_stand_at_the_approved_places() -> None:
     assert found == sorted([(x, y) for x in (0.95, 2.95, 5.35) for y in rows] + [(7.45, y) for y in outs] + [(11.3, 3.2)])
 
 
+def test_the_key_names_the_lines_inside_the_other_network() -> None:
+    fig = draw(MODEL, LOOK)
+    found = {t.get_text(): t.get_color() for t in fig.axes[0].texts}
+    plt.close(fig)
+    assert found["inside Chooser"] == GATE
+
+
 def test_each_number_of_an_example_stands_on_its_own_line_and_on_no_other() -> None:
     model, said = worked()
     fig = draw(model, LOOK)
