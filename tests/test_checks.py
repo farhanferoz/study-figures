@@ -10,9 +10,9 @@ import pytest
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
-from study_figures.checks import FigureError, check, text_faults
+from study_figures.checks import FigureError, check, text_faults, words_on
 from study_figures.look import Look
-from study_figures.plotted import Kind, Plotted, Sketch
+from study_figures.plotted import Kind, Plotted, Sketch, as_table, said_faults
 from study_figures.save import save
 
 LOOK = Look.load()
@@ -216,15 +216,20 @@ FACE = "CRPS, %  Ring with\nshort steps, step 4"
     [
         ([SAID], FACE, "", None),
         (IDEA, "", "", None),
-        (None, FACE, "", "nothing says what is plotted"),
+        ([], FACE, "", "nothing says what is plotted"),
         ([dataclasses.replace(SAID, step=" ")], FACE, "", "step not given"),
         ([dataclasses.replace(SAID, name="Spatial error, %")], FACE + " Spatial error, %", "", "no established metric's name"),
+        ([dataclasses.replace(SAID, name="CRPS gain, %")], FACE + " CRPS gain, %", "", "no established metric's name"),
+        ([SAID], FACE + "0", "", "does not say its step"),  # step 40
+        ([dataclasses.replace(SAID, name="MSE")], FACE + " RMSE", "", "does not say its name"),
+        ([SAID, dataclasses.replace(SAID, data="shallow water", step="step 8")], FACE + " shallow water step 8", "", "different steps beside each other"),
         ([GAIN], FACE + " Gain, %: 100 x (1 - exp(-gain))", "", None),
         ([GAIN], FACE + " Gain, %", "", "does not say its formula"),
         ([dataclasses.replace(SAID, step=None)], FACE, "", None),
+        ([SAID, dataclasses.replace(SAID, name="SSR", step=None)], FACE + " SSR", "", None),
         ([SAID, dataclasses.replace(SAID, step="step 8")], FACE + " step 8", "", None),  # one quantity at two steps is a comparison
         ([dataclasses.replace(SAID, data="shallow water")], FACE, "", "does not say its data"),
-        ([SAID, dataclasses.replace(SAID, name="SSR", step="step 8")], FACE + " SSR step 8", "", "different steps beside each other"),
+        ([SAID, dataclasses.replace(SAID, name="SSR", step="step 8")], FACE + " SSR step 8", "trained to step 4", "different steps beside each other"),
         ([SAID, dataclasses.replace(SAID, name="SSR", step="step 8")], FACE + " SSR step 8: the first is trained to step 4", "trained to step 4", None),
     ],
 )
@@ -238,3 +243,25 @@ def test_a_figure_that_does_not_say_what_it_plots_is_refused(plotted, face: str,
     with pytest.raises(FigureError, match=re.escape(named)):
         save(fig, where, "message", pd.DataFrame(), "note", LOOK, plotted, steps_differ=why, caption=face)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_words_are_read_wherever_a_figure_has_them(tmp_path: Path) -> None:
+    """No caption helps here: each word stands on the figure in another kind of place, and one that stands nowhere is missed."""
+    fig = plt.figure(figsize=(8, 5))
+    left, right = fig.subfigures(1, 2)
+    left.suptitle("ring data")
+    ax = left.subplots()
+    ax.plot([0, 1], [0, 1], label="a line")
+    ax.legend(title="CRPS")
+    ax.secondary_xaxis("top").set_xlabel("step 4")
+    grid = right.subplots()
+    grid.axis("off")
+    grid.table([["100 x a | b"]])
+    said = [Plotted("CRPS", "ring data", "step 4"), Plotted("a line", "ring data", "step 4", Kind.DERIVED, "100 \N{MULTIPLICATION SIGN} a | b")]
+    assert said_faults(words_on(fig), said, LOOK) == []
+    assert len(said_faults(words_on(fig), [dataclasses.replace(said[0], data="nowhere")], LOOK)) == 1
+    plt.close(fig)
+    assert all(len(re.findall(r"(?<!\\)\|", row)) == 5 for row in as_table(said).splitlines())
+    own = tmp_path / "look.yaml"
+    own.write_text("metrics: [Dice score]\n")
+    assert {"CRPS", "Dice score"} <= set(Look.load(own).metrics)

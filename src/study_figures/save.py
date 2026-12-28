@@ -21,7 +21,7 @@ def save(
     table: pd.DataFrame,
     note: str,
     look: Look,
-    plotted: Sequence[Plotted] | Sketch | None = None,
+    plotted: Sequence[Plotted] | Sketch,
     *,
     steps_differ: str = "",
     caption: str = "",

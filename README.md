@@ -94,7 +94,7 @@ The same form serves every comparison with something known, so a reader learns i
 ## Install
 
 ```bash
-uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.4.0"
+uv add "study-figures @ git+https://github.com/farhanferoz/study-figures@v0.5.0"
 ```
 
 Python 3.12 or later. Tests: `pytest tests`.

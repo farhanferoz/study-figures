@@ -41,11 +41,21 @@ class Sketch:
 
 
 def _flat(text: str) -> str:
-    """Text as compared: small letters, one space between words, every dash and minus the same."""
-    return re.sub(r"\s+", " ", re.sub("[\N{EN DASH}\N{EM DASH}\N{MINUS SIGN}\N{NON-BREAKING HYPHEN}]", "-", text)).strip().lower()
+    """Text as compared: small letters, one space between words, every dash and minus the same, a times sign as x."""
+    return re.sub(r"\s+", " ", re.sub("[\N{EN DASH}\N{EM DASH}\N{MINUS SIGN}\N{NON-BREAKING HYPHEN}]", "-", text).replace("\N{MULTIPLICATION SIGN}", "x")).strip().lower()
 
 
-def said_faults(face: str, plotted: Sequence[Plotted] | Sketch | None, look: Look, steps_differ: str = "") -> list[str]:
+def _says(face: str, words: str) -> bool:
+    """Whether the flattened ``face`` has these words as one phrase of whole words: "step 4" is not in "step 40", nor "MSE" in "RMSE"."""
+    return re.search(rf"(?<!\w){re.escape(_flat(words))}(?!\w|\.\d)", face) is not None
+
+
+def _is_metric(name: str, metrics: Sequence[str]) -> bool:
+    """Whether a name is an established metric's own, with at most what it is of, a unit or a remark after it: "CRPS gain" is none."""
+    return any(re.fullmatch(rf"{re.escape(_flat(metric))}s?( of .+)?(,.+| ?\(.+\))?", _flat(name)) for metric in metrics)
+
+
+def said_faults(face: str, plotted: Sequence[Plotted] | Sketch, look: Look, steps_differ: str = "") -> list[str]:
     """Each thing a reader would miss to know, and to calculate, what is plotted.
 
     Args:
@@ -60,17 +70,25 @@ def said_faults(face: str, plotted: Sequence[Plotted] | Sketch | None, look: Loo
         return ["nothing says what is plotted: give save() a Plotted(name, data, step) for each axis and column, or Sketch(why) for a drawing of an idea."]
     face, faults = _flat(face), []
     for one in plotted:
-        if one.kind is Kind.METRIC and not any(re.search(rf"\b{re.escape(_flat(metric))}s?\b", _flat(one.name)) for metric in look.metrics):
-            faults.append(f"{one.name!r} is no established metric's name: use the metric's own, or call it derived and write its formula on the figure.")
+        if one.kind is Kind.METRIC and not _is_metric(one.name, look.metrics):
+            faults.append(
+                f"{one.name!r} is no established metric's name. Use the metric's own (the look file lists them under metrics, a project adds its own there), "
+                "or give kind=Kind.DERIVED with formula= and write the formula on the figure, or Kind.VALUE for a value of the data itself."
+            )
         said = {"name": one.name, "data": one.data} | ({} if one.step is None else {"step": one.step}) | ({"formula": one.formula} if one.kind is Kind.DERIVED else {})
         faults += [f"{one.name!r}: {part} not given." for part, words in said.items() if not words.strip()]
-        faults += [f"{one.name!r}: the figure does not say its {part} ({words!r})." for part, words in said.items() if words.strip() and _flat(words) not in face]
-    read_at: dict[str, set[str]] = {}  # the steps of each quantity: one quantity at several steps is a comparison, several each at its own are not
+        faults += [
+            f"{one.name!r}: the figure does not say its {part}. {words!r} must stand on it as one phrase, or in caption= where it never goes without one."
+            for part, words in said.items()
+            if words.strip() and not _says(face, words)
+        ]
+    read_at: dict[tuple[str, str], set[str]] = {}  # the steps of each quantity on each data: one at several steps is a comparison, several each at its own are not
     for one in plotted:
-        read_at.setdefault(_flat(one.name), set()).add(_flat(one.step or ""))
-    if len({frozenset(steps) for steps in read_at.values()}) > 1 and not (steps_differ.strip() and _flat(steps_differ) in face):
-        each = "; ".join(f"{name}: {', '.join(sorted(steps)) or 'no step'}" for name, steps in read_at.items())
-        faults.append(f"different quantities at different steps beside each other ({each}): read all at the same, or say on the figure why not (steps_differ).")
+        if one.step is not None:
+            read_at.setdefault((_flat(one.name), _flat(one.data)), set()).add(_flat(one.step))
+    if len({frozenset(steps) for steps in read_at.values()}) > 1 and not (steps_differ.strip() and _says(face, steps_differ)):
+        each = "; ".join(f"{name} on {data}: {', '.join(sorted(steps))}" for (name, data), steps in read_at.items())
+        faults.append(f"quantities at different steps beside each other ({each}): read all at the same, or say on the figure why not (steps_differ).")
     return faults
 
 
@@ -78,5 +96,6 @@ def as_table(plotted: Sequence[Plotted] | Sketch) -> str:
     """The quantities as a table for the note beside the picture."""
     if isinstance(plotted, Sketch):
         return f"No metric is plotted: {plotted.why}"
-    rows = (f"| {one.name} | {one.formula or one.kind.value} | {one.data} | {one.step or 'none'} |" for one in plotted)
+    cells = ((one.name, one.formula or one.kind.value, one.data, one.step or "none") for one in plotted)
+    rows = ("| " + " | ".join(cell.replace("|", "\\|") for cell in row) + " |" for row in cells)
     return "\n".join(["| Quantity | How it is calculated | Data | Step |", "|---|---|---|---|", *rows])
