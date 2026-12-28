@@ -41,6 +41,7 @@ class Look:
     training: str
     series: tuple[str, ...]
     not_refused: dict[str, str]
+    metrics: tuple[str, ...]
     nodes_drawn: int
     node_in: float
     pad_in: float
@@ -110,7 +111,7 @@ class Look:
             if unknown := changed.keys() - settings.keys():
                 raise ValueError(f"{own} sets {sorted(unknown)}, which no look has; the settings are {sorted(settings)}.")
             settings |= changed
-        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "label_places", "name_places", "unused_dash")})
+        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "metrics", "label_places", "name_places", "unused_dash")})
 
 
 def in_its_fonts[**P, R](draws: Callable[P, R]) -> Callable[P, R]:

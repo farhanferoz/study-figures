@@ -63,6 +63,11 @@ def _texts(fig: Figure) -> list[Text]:
     return [t for t in found if t.get_visible() and t.get_text().strip()]
 
 
+def words_on(fig: Figure) -> str:
+    """Every word a reader sees, one text after the other."""
+    return " ".join(t.get_text() for t in _texts(fig))
+
+
 def text_faults(fig: Figure, smallest: float = 0.0, page_width_in: float | None = None, edge_in: float = 0.0) -> list[str]:
     """Each text that overlaps another, leaves the image, or comes out under ``smallest`` points with the figure at ``page_width_in``.
 

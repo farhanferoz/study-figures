@@ -1,5 +1,6 @@
 """A figure with a fault is refused, the fault named, and nothing is written; a clean one leaves its picture, table and note."""
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -11,9 +12,11 @@ from matplotlib.patches import Rectangle
 
 from study_figures.checks import FigureError, check, text_faults
 from study_figures.look import Look
+from study_figures.plotted import Kind, Plotted, Sketch
 from study_figures.save import save
 
 LOOK = Look.load()
+IDEA = Sketch("a made-up line")
 
 
 def clean() -> Figure:
@@ -60,9 +63,9 @@ def test_a_refused_figure_leaves_no_file_and_a_clean_one_all_three(tmp_path: Pat
     bad = clean()
     bad.text(0.99, 0.5, "outside")
     with pytest.raises(FigureError):
-        save(bad, tmp_path / "figure.png", "message", table, "note", LOOK)
+        save(bad, tmp_path / "figure.png", "message", table, "note", LOOK, IDEA)
     assert list(tmp_path.iterdir()) == []
-    save(clean(), tmp_path / "figure.png", "message", table, "note", LOOK)
+    save(clean(), tmp_path / "figure.png", "message", table, "note", LOOK, IDEA)
     assert {p.suffix for p in tmp_path.iterdir()} == {".png", ".csv", ".md"}
     plt.close("all")
 
@@ -84,7 +87,7 @@ def test_a_setting_that_cannot_work_is_refused(tmp_path: Path, settings: str, na
 
 def test_a_name_that_is_no_picture_is_refused_before_anything_is_written(tmp_path: Path) -> None:
     with pytest.raises(FigureError, match="is no picture"):
-        save(clean(), tmp_path / "figure.csv", "message", pd.DataFrame(), "note", LOOK)
+        save(clean(), tmp_path / "figure.csv", "message", pd.DataFrame(), "note", LOOK, IDEA)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -201,3 +204,37 @@ def test_a_box_over_a_picture_is_refused(layer: int, refused: bool) -> None:
     else:
         check(fig, LOOK)
     plt.close(fig)
+
+
+SAID = Plotted("CRPS, %", "ring with short steps", "step 4")
+GAIN = Plotted("Gain, %", "ring with short steps", "step 4", Kind.DERIVED, "100 x (1 - exp(-gain))")
+FACE = "CRPS, %  Ring with\nshort steps, step 4"
+
+
+@pytest.mark.parametrize(
+    ("plotted", "face", "why", "named"),
+    [
+        ([SAID], FACE, "", None),
+        (IDEA, "", "", None),
+        (None, FACE, "", "nothing says what is plotted"),
+        ([dataclasses.replace(SAID, step=" ")], FACE, "", "step not given"),
+        ([dataclasses.replace(SAID, name="Spatial error, %")], FACE + " Spatial error, %", "", "no established metric's name"),
+        ([GAIN], FACE + " Gain, %: 100 x (1 - exp(-gain))", "", None),
+        ([GAIN], FACE + " Gain, %", "", "does not say its formula"),
+        ([dataclasses.replace(SAID, step=None)], FACE, "", None),
+        ([SAID, dataclasses.replace(SAID, step="step 8")], FACE + " step 8", "", None),  # one quantity at two steps is a comparison
+        ([dataclasses.replace(SAID, data="shallow water")], FACE, "", "does not say its data"),
+        ([SAID, dataclasses.replace(SAID, name="SSR", step="step 8")], FACE + " SSR step 8", "", "different steps beside each other"),
+        ([SAID, dataclasses.replace(SAID, name="SSR", step="step 8")], FACE + " SSR step 8: the first is trained to step 4", "trained to step 4", None),
+    ],
+)
+def test_a_figure_that_does_not_say_what_it_plots_is_refused(plotted, face: str, why: str, named: str | None, tmp_path: Path) -> None:
+    fig = clean()
+    where = tmp_path / "figure.png"
+    if named is None:
+        save(fig, where, "message", pd.DataFrame(), "note", LOOK, plotted, steps_differ=why, caption=face)
+        assert where.exists()
+        return
+    with pytest.raises(FigureError, match=re.escape(named)):
+        save(fig, where, "message", pd.DataFrame(), "note", LOOK, plotted, steps_differ=why, caption=face)
+    assert list(tmp_path.iterdir()) == []

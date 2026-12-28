@@ -10,6 +10,7 @@ Figures for research notes. A figure is **described, never placed by hand**: you
 | `results` | Results in rows, in groups: a bar with its number and its error, from the value that would be right (a perfect prediction, the true value, the share a range should hold). One more method can stand behind a group as a thin line |
 | `checks` | Refuses a line drawn straight over a gap in the values, dots that run into a thick band, a curve with dots in some panels only, and words that overlap, are cut off, too small, too pale or run through by a line (our own reading of every word, and the checks of [dartwork-mpl](https://github.com/dartworklabs/dartwork-mpl)) |
 | `save` | Writes the picture, a table of every plotted value and a note of how each is computed; a refused figure leaves no file |
+| `plotted` | What each axis and column shows, given to `save`: the metric's established name, or the formula of a number derived from it, the data and the step. A figure that does not say them, or that reads different quantities at different steps without a word, is refused |
 | `look` | Sizes, font and colours, one file (`look.yaml`); a project's own file changes only what it names |
 
 ## A network
@@ -21,6 +22,7 @@ import pandas as pd
 from study_figures.architecture import draw
 from study_figures.network import Block, Kind, Link, Network, Shape, Words, numbers
 from study_figures.look import Look
+from study_figures.plotted import Sketch
 from study_figures.save import save
 
 look = Look.load()
@@ -36,7 +38,7 @@ network = Network(
     links=(Link("input", "hidden", Kind.WEIGHTS), Link("hidden", "p", Kind.WEIGHTS), Link("p", "answer")),
 )
 figure = draw([network], "A network gives the probability of each class", look)
-save(figure, Path("classifier.png"), "The network gives a probability for each class.", pd.DataFrame({"class": [1, 2, 3], "p": values}), "Made-up numbers.", look)
+save(figure, Path("classifier.png"), "The network gives a probability for each class.", pd.DataFrame({"class": [1, 2, 3], "p": values}), "Made-up numbers.", look, Sketch("an architecture"))
 ```
 
 There is no argument for a position, a size or a row. If a figure is refused, the message names what is in the way and what to change in the description.
@@ -66,7 +68,7 @@ from study_figures.mixture import Gate, Mixture, draw
 gate = Gate("Chooser", "#7b4cc2", ("chance of north", "chance of south"), ("× chance of north", "× chance of south"), ("the Chooser's", "chances"), "the same day")
 key = (Words("common", SHARED), Words("north's own", NORTH), Words("south's own", SOUTH))
 model = Mixture("A model of two kinds of day", "North and south days follow different rules.", body, gate, end, key=key)
-save(draw(model, look), path, message, table, note, look)
+save(draw(model, look), path, message, table, note, look, Sketch("an architecture"))
 ```
 
 Lines carry words only between blocks of one node each, or from blocks whose words are said once: a layer whose nodes are joined one to one is described with a block for each node. With numbers on the lines every line and node has its number, `adds` holds what each prediction adds to the end, and `foot` says what a number on a line is; without them `key` names each colour of a weight. `draw` raises `FigureError` for what the form does not draw: another number of predictions than two, more than four nodes under each other, more than two ranks between the first nodes and the predictions, frames, a footer, squares or boxes, and words that find no clean place.
@@ -75,15 +77,16 @@ Lines carry words only between blocks of one node each, or from blocks whose wor
 
 ```python
 from study_figures.network import Words
+from study_figures.plotted import Plotted
 from study_figures.results import Column, Entry, Found, Group, draw, table
 
 groups = [
     Group("Little noise", (Entry("Method A", (Found(0.13, "0.13", 0.01),), look.grey), Entry("Method B", (Found(0.10, "0.10", 0.01),), look.series[3], bold=True)), right=(0.0,)),
     Group("Much noise", (Entry("Method A", (Found(0.49, "0.49", 0.02),), look.grey), Entry("Method B", (Found(0.56, "0.56", 0.02),), look.series[3], bold=True)), right=(0.0,)),
 ]
-columns = [Column("error")]
-figure = draw(groups, columns, "Method B wins where there is little noise", look, right="perfect prediction", error="one standard error", foot=[Words("0: a perfect prediction")])
-save(figure, Path("error.png"), "Method B is better with little noise and worse with much.", table(groups, columns), "Made-up numbers.", look)
+columns = [Column("RMSE")]
+figure = draw(groups, columns, "Method B wins where there is little noise", look, right="perfect prediction", error="one standard error", foot=[Words("RMSE on made-up test rows. 0: a perfect prediction")])
+save(figure, Path("error.png"), "Method B is better with little noise and worse with much.", table(groups, columns), "Made-up numbers.", look, [Plotted("RMSE", data="made-up test rows", step=None)])
 ```
 
 The same form serves every comparison with something known, so a reader learns it once. Several columns stand side by side, each with its own axis, whose numbers stand under every group. Where every bar starts from 0, no line is drawn there, so `foot` says what 0 is. A method without a result has `None` in place of a `Found`, and `without` says why.
