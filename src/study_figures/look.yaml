@@ -25,6 +25,8 @@ not_refused:
   UNDERUSED_CANVAS: the page width is fixed
   MATPLOTLIB_COLORMAP: a matter of taste
   TEXT_MISALIGNMENT: numbers in circles are centred on their circle
+# Established names (plotted.py): a quantity named otherwise has its formula on the figure. A project's own list is added to this one
+metrics: [RMSE, MSE, MAE, NRMSE, VRMSE, CRPS, SSR, spread-skill ratio, spread/skill ratio, energy score, variogram score, spatial variogram score, temporal variogram score, coverage, log-likelihood, log likelihood, negative log-likelihood, NLL, KL divergence, correlation, anomaly correlation, explained variance, R squared, R², R2, standard deviation, variance, power spectrum, accuracy, AUC, F1, log loss, Brier score]
 # Architectures (architecture.py), in inches
 nodes_drawn: 5          # places in a layer that has more nodes, the middle one for '...': an odd number, 3 or more
 node_in: 0.18           # an empty node

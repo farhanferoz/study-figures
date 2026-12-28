@@ -41,6 +41,7 @@ class Look:
     training: str
     series: tuple[str, ...]
     not_refused: dict[str, str]
+    metrics: tuple[str, ...]
     nodes_drawn: int
     node_in: float
     pad_in: float
@@ -99,7 +100,7 @@ class Look:
 
     @staticmethod
     def load(own: Path | None = None) -> Look:
-        """The default look, with what the project's file ``own`` changes.
+        """The default look, with what the project's file ``own`` changes; its ``metrics`` are added to the default ones.
 
         Raises:
             ValueError: the file names a setting that there is not.
@@ -109,8 +110,8 @@ class Look:
             changed = yaml.safe_load(own.read_text()) or {}
             if unknown := changed.keys() - settings.keys():
                 raise ValueError(f"{own} sets {sorted(unknown)}, which no look has; the settings are {sorted(settings)}.")
-            settings |= changed
-        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "label_places", "name_places", "unused_dash")})
+            settings |= changed | {"metrics": [*settings["metrics"], *changed.get("metrics", [])]}
+        return Look(**settings | {name: tuple(settings[name]) for name in ("series", "metrics", "label_places", "name_places", "unused_dash")})
 
 
 def in_its_fonts[**P, R](draws: Callable[P, R]) -> Callable[P, R]:

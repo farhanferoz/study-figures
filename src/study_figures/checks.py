@@ -13,7 +13,7 @@ import dartwork_mpl
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgba
-from matplotlib.figure import Figure
+from matplotlib.figure import Figure, FigureBase, SubFigure
 from matplotlib.patches import Patch
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
@@ -44,23 +44,36 @@ def refuse_long_foot(foot: Sequence[Words], look: Look) -> None:
         )
 
 
+def _subfigures(fig: FigureBase) -> list[SubFigure]:
+    """Every subfigure, those inside others too."""
+    return [part for own in fig.subfigs for part in (own, *_subfigures(own))]
+
+
 def _texts(fig: Figure) -> list[Text]:
     """Every text a reader sees: the figure's own, the legends', and each panel's titles, labels, notes and the tick labels in view."""
-    found = [*fig.texts, *[t for legend in fig.legends for t in legend.get_texts()]]
-    for ax in fig.axes:
+    found = [*fig.texts, *[t for legend in fig.legends for t in (legend.get_title(), *legend.get_texts())]]
+    for part in _subfigures(fig):
+        found += [*part.texts, *[t for legend in part.legends for t in (legend.get_title(), *legend.get_texts())]]
+    for ax in [*fig.axes, *[child for parent in fig.axes for child in parent.child_axes if child not in fig.axes]]:
         if not ax.get_visible():
             continue
         found += ax.texts  # a text in an axes whose axis is switched off (a caption) is still on the image
+        found += [cell.get_text() for table in ax.tables for cell in table.get_celld().values()]
         if not ax.axison:
             continue
         found += [ax.title, ax._left_title, ax._right_title, ax.xaxis.label, ax.yaxis.label]  # type: ignore[attr-defined]
         legend = ax.get_legend()
         if legend is not None:
-            found += legend.get_texts()
+            found += [legend.get_title(), *legend.get_texts()]
         for axis in (ax.xaxis, ax.yaxis):
             low, high = sorted(axis.get_view_interval())
             found += [tick.label1 for tick in axis.get_major_ticks() if low <= tick.get_loc() <= high]
     return [t for t in found if t.get_visible() and t.get_text().strip()]
+
+
+def words_on(fig: Figure) -> str:
+    """Every word a reader sees, one text after the other."""
+    return " ".join(t.get_text() for t in _texts(fig))
 
 
 def text_faults(fig: Figure, smallest: float = 0.0, page_width_in: float | None = None, edge_in: float = 0.0) -> list[str]:
